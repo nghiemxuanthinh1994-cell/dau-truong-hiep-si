@@ -38,6 +38,7 @@ startBattle = function (me, op, onEnd, arena, hpA) {
     onEnd(win, hp, b);
   }, arena, hpA);
   if (isMe && B) { const p = curPet(); if (p) { B.A.pet = p; B.A.petN = 0; } }
+  if (isMe && B && op && op.pet && !op.mon) { B.O.pet = op.pet; B.O.petN = 0; } // thú linh của đối thủ
   return B;
 };
 
@@ -159,17 +160,16 @@ drawBattle = function (now) {
   if (!B) return; const A = B.A, ctx = bx, t = now / 1000;
   ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.translate(0, Math.round((BH - 640) * 0.62));
   const fsc = Math.pow(BH / 640, 0.7);
-  if (A.pet && !A.dead) {
-    const px = A.x - 38 * fsc + A.lunge * 20, py = 470 - 194 * fsc; // bay ngang vai → đầu (theo cỡ nhân vật mới)
-    drawPet(ctx, px, py, 28 * fsc * (1 + Math.min(A.pet.r, 4) * 0.07), A.pet, t, 1);
-    for (const s of (B.petShots || [])) {
-      s.t += 16; const k = Math.min(1, s.t / 320), tx = B.O.x, ty = 470 - 110 * fsc;
-      const sx = px + (tx - px) * k, sy = py + (ty - py) * k - Math.sin(k * Math.PI) * 40;
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; const R2 = s.big ? 28 : 16, g = ctx.createRadialGradient(sx, sy, 1, sx, sy, R2); g.addColorStop(0, '#fff'); g.addColorStop(0.4, s.col); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(sx - R2, sy - R2, R2 * 2, R2 * 2); ctx.restore();
-      if (k >= 1 && !s.done) { s.done = true; s.hit(); }
-    }
-    B.petShots = (B.petShots || []).filter(s => !s.done);
+  const petPos = (F) => [F.x + (F.side < 0 ? -38 : 38) * fsc + (F.side < 0 ? 1 : -1) * F.lunge * 20, 470 - 194 * fsc]; // bay sau lưng, ngang vai
+  for (const F of [A, B.O]) if (F.pet && !F.dead) { const [px, py] = petPos(F); drawPet(ctx, px, py, 28 * fsc * (1 + Math.min(F.pet.r, 4) * 0.07), F.pet, t, F.side < 0 ? 1 : -1); }
+  for (const s of (B.petShots || [])) {
+    const F = s.from === A.side ? A : B.O, T = F === A ? B.O : A; if (!F.pet) { s.done = true; continue; }
+    const [px, py] = petPos(F); s.t += 16; const k = Math.min(1, s.t / 320), tx = T.x, ty = 470 - 110 * fsc;
+    const sx = px + (tx - px) * k, sy = py + (ty - py) * k - Math.sin(k * Math.PI) * 40;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; const R2 = s.big ? 28 : 16, g = ctx.createRadialGradient(sx, sy, 1, sx, sy, R2); g.addColorStop(0, '#fff'); g.addColorStop(0.4, s.col); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(sx - R2, sy - R2, R2 * 2, R2 * 2); ctx.restore();
+    if (k >= 1 && !s.done) { s.done = true; s.hit(); }
   }
+  B.petShots = (B.petShots || []).filter(s => !s.done);
   ctx.restore();
 };
 // Thú linh ở màn chính (vẽ sau nhân vật)
@@ -708,3 +708,24 @@ function renderForge() {
   const fp = box.querySelector('#fPet'); if (fp) fp.onclick = () => { sfx('tap'); (typeof petModal === 'function' ? petModal : () => $('btnPet') && $('btnPet').click())(); };
 }
 forgeModal = function () { forgeSub = 'gear'; showTab('forge'); };
+
+// ===== Đấu hạng: đối thủ đủ cấp cũng có Cánh và Thú linh =====
+function rivalExtras(op) {
+  if (!op || op.mon) return op;
+  const lv = Math.max(1, (S.lv || 1) + rint(-2, 2)); op.lv = lv;
+  const near = (mine, max) => Math.max(0, Math.min(max, (mine != null ? mine : 0) + rint(-1, 1)));
+  if (lv >= WING_UNLOCK_LV) { const w = curWing(); op.wing = { id: 'rw', e: pick(WING_ELEMS || PET_ELEMS), r: near(w ? w.r : weighted(WING_W), 4) }; }
+  if (lv >= PET_UNLOCK_LV) { const p = curPet(); op.pet = { id: 'rp', e: pick(PET_ELEMS), r: near(p ? p.r : 0, 4), lv: p ? p.lv || 1 : 1 }; }
+  return op;
+}
+(function hookRival() {
+  const _gen = genOpponent;
+  startRanked = function () {
+    const li = leagueIdx(S.trophies);
+    const make = () => rivalExtras(_gen(powerOf(myStats()) * rnd(0.85, 1.1), Math.round(avgIlvl()), { rarW: gearRarW() }));
+    let op = make();
+    const show = () => vsScreen(op, { title: `Đấu Hạng · ${LEAGUES[li].n}`, arena: 'dau-truong', reroll: () => { op = make(); show(); }, onEnd: rankedEnd });
+    show();
+  };
+  const b = $('btnRanked'); if (b) b.onclick = () => { sfx('tap'); startRanked(); };
+})();

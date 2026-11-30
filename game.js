@@ -425,7 +425,7 @@ function heroTier(gear) {
 function lookFromMonster(m) {
   return { spr: m.id, glow: ELEM[m.e].c, boss: !!m.boss, elem: m.e, monster: true, faceL: !!m.faceL, giant: !!m.giant, rank: m.rank != null ? m.rank : (m.giant ? 3 : m.boss ? 2 : 0) };
 }
-const lookOf = (f) => f.mon ? lookFromMonster(f.mon) : lookFromGear(f.gear, f.banner, f.boss, f.outfit);
+const lookOf = (f) => { if (f.mon) return lookFromMonster(f.mon); const L = lookFromGear(f.gear, f.banner, f.boss, f.outfit); if (f.wing && !L.wing) L.wing = f.wing; return L; }; // đối thủ đủ cấp có cánh
 const elemOf = (f) => { if (f.mon) return f.mon.e; const sb = setBonus(f.gear); if (sb) return sb.set.e; return hasPerk(f.gear.weapon) ? PERK_ELEM[f.gear.weapon.perk] : 'vo'; };
 
 /* Vẽ nhân vật bằng ảnh 3D (có hào quang phát sáng). Không có ảnh thì quay về hình vẽ khối.
@@ -620,17 +620,17 @@ function drawPaper(ctx, x, y, sc, L, facing, pose) {
   const armR = dead > 0 ? 0 : armRotOf(arm, pose.palm || 0), legR = dead > 0 ? 0 : legRotOf(pose.walk);
   const RIG = []; // không cắt mảnh: cả khối chuyển động liền (xem lean/step ở trên)
   let hx = ox + Wc * LOPM.hand[0], hy = oy + Hc * LOPM.hand[1]; const sx = ox + Wc * LOPM.off[0], sy = oy + Hc * LOPM.off[1];
-  { const kw = Math.max(0, Math.min(1, (0.6 - arm) / 2.7)), kf = Math.max(0, Math.min(1, (arm - 0.6) / 0.85)); hy -= Hc * 0.2 * kw; hx -= Wc * 0.08 * kw; hx += Wc * 0.1 * kf; hy += Hc * 0.02 * kf; hx += Wc * 0.08 * (pose.palm || 0); } // tay nhấc lên khi lấy đà, vươn ra khi bổ / đẩy chưởng
+  // (bản cũ: bàn tay giữ nguyên chỗ, chỉ kiếm xoay theo pha vung)
   const drawWpn = () => {
     const wid2 = L.wk && wpnTierId(L.wk, L.wR);
     if (wid2 && ready(wid2)) { const wi = SPR[wid2], wl = H * (WPN_LEN[L.wk] || 0.7), ww = wl * wi.naturalWidth / wi.naturalHeight;
-      let ang = arm < 0.6 ? 0.25 - Math.min(1, (0.6 - arm) / 2.7) * 1.35 : 0.25 + Math.min(1, (arm - 0.6) / 0.85) * 1.95; // lấy đà: kiếm ngả ra sau qua đỉnh đầu; chém: vòng cung qua trên đầu rồi bổ chéo xuống trước
+      let ang = arm < 0.6 ? 0.25 + (arm - 0.6) / 2.7 * 2.3 : 0.25 + (arm - 0.6) / 0.7 * 1.45; // góc vung như bản cũ // lấy đà: kiếm ngả ra sau qua đỉnh đầu; chém: vòng cung qua trên đầu rồi bổ chéo xuống trước
       if (pose.palm > 0) ang = ang * (1 - pose.palm) + 0.6 * pose.palm; // đẩy chưởng: kiếm chĩa ra trước
       ctx.save(); ctx.translate(hx, hy); ctx.rotate(ang);
       ctx.shadowBlur = 0; // quầng sáng vũ khí vẽ trong drawWeaponFx (ôm đúng hình)
       drawWeaponFx(ctx, wi, ww, wl, L.wR, t, L.wk, L.wFire); ctx.restore(); }
   };
-  const wBehind = arm < 0.6 && (0.6 - arm) / 2.7 > 0.3; // lấy đà: kiếm vác ra sau đầu → vẽ sau thân, không che mặt
+  const wBehind = false; // lấy đà: kiếm vác ra sau đầu → vẽ sau thân, không che mặt
   if (wBehind) drawWpn();
   rigDraw(ctx, pc, 0, 0, PW, PH, ox - 4 / DPR, oy - 4 / DPR, PW / DPR, PH / DPR, ox, oy, Wc, Hc, RIG); ctx.shadowBlur = 0;
   { // ánh hào quang phủ lên giáp khi mặc đồ từ Sử Thi (tím) trở lên; đồ thấp hơn không phát sáng
