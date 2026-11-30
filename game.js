@@ -562,6 +562,22 @@ function drawWeaponFx0(ctx, wi, ww, wl, rar, t) {
   for (let i = 0; i < n; i++) { const kk = (t * 0.4 + i / n) % 1, py = top + len * kk * 0.8, px = cxAt(py) + Math.sin(t * 3 + i * 1.9) * ww * 0.12, tw = Math.max(0, Math.sin(t * 7 + i * 2.3)); if (tw > 0.3) drawStar4(ctx, px, py, 1.8 + rar * 0.4, col, tw); }
   ctx.restore();
 }
+// ===== Rig 2D: cắt ảnh liền khối thành mảnh (tay, chân, thân trên) rồi xoay quanh khớp =====
+// parts: [{r:[u0,v0,u1,v1], p:[pu,pv], a:góc}] theo toạ độ chuẩn hoá của khung (u,v trong 0..1). Phần còn lại vẽ cố định.
+function rigDraw(ctx, img, sx, sy, sw, sh, dx, dy, dw, dh, fx, fy, fw, fh, parts) {
+  const P = (u, v) => [fx + u * fw, fy + v * fh];
+  const rectPath = (r) => { const [a, b] = P(r[0], r[1]), [c, d] = P(r[2], r[3]); ctx.rect(a, b, c - a, d - b); };
+  const live = parts.filter(q => q && Math.abs(q.a) > 0.002);
+  if (!live.length) { ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh); return; }
+  const back = live.filter(q => q.back), front = live.filter(q => !q.back);
+  const piece = (q) => { ctx.save(); const [px, py] = P(q.p[0], q.p[1]); ctx.translate(px, py); ctx.rotate(q.a); ctx.translate(-px, -py); ctx.beginPath(); rectPath(q.r); ctx.clip(); ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh); ctx.restore(); };
+  back.forEach(piece);
+  ctx.save(); ctx.beginPath(); ctx.rect(dx - 2, dy - 2, dw + 4, dh + 4); live.forEach(q => rectPath(q.r)); ctx.clip('evenodd'); ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh); ctx.restore();
+  front.forEach(piece);
+}
+// góc tay cầm vũ khí theo pha vung: nghỉ 0 · lấy đà giơ qua đầu (+) · bổ xuống phía trước (−); đẩy chưởng: duỗi thẳng ra trước
+function armRotOf(arm, palm) { let a = arm < 0.6 ? (arm - 0.6) / 2.7 * -2.5 : (arm - 0.6) / 0.85 * -0.95; if (palm > 0) a = a * (1 - palm) + -1.5 * palm; return a; }
+function legRotOf(walk) { return walk ? Math.sin(walk * 2) * 0.32 : 0; }
 function drawPaper(ctx, x, y, sc, L, facing, pose) {
   pose = pose || {};
   const t = pose.t != null ? pose.t : performance.now() / 1000, dead = pose.dead || 0;
@@ -598,13 +614,15 @@ function drawPaper(ctx, x, y, sc, L, facing, pose) {
   }
   if (L.wing && typeof drawWings === 'function' && dead < 1) drawWings(ctx, L.wing, ox + Wc * (LOPM.cx || 0.5), oy + Hc * (LOPM.figTop + 0.42 * (LOPM.feet - LOPM.figTop)), Hc, t, true); // cánh vẽ sau lưng, tâm cánh = giữa lưng
   if (glow && !B) { ctx.shadowColor = glow; ctx.shadowBlur = Math.min(10, 4 + (L.tier || 0) * 1.2); } // trong trận bỏ đổ bóng mờ cả thân (nặng GPU) cho mượt
-  ctx.drawImage(pc, 0, 0, PW, PH, ox - 4 / DPR, oy - 4 / DPR, PW / DPR, PH / DPR); ctx.shadowBlur = 0;
+  const armR = dead > 0 ? 0 : armRotOf(arm, pose.palm || 0), legR = dead > 0 ? 0 : legRotOf(pose.walk);
+  const RIG = [{ r: [0.0, 0.765, 0.49, 1.03], p: [0.40, 0.765], a: legR, back: true }, { r: [0.49, 0.765, 1.0, 1.03], p: [0.57, 0.765], a: -legR }, { r: [0.605, 0.355, 0.82, 0.765], p: [0.63, 0.405], a: armR }];
+  rigDraw(ctx, pc, 0, 0, PW, PH, ox - 4 / DPR, oy - 4 / DPR, PW / DPR, PH / DPR, ox, oy, Wc, Hc, RIG); ctx.shadowBlur = 0;
   { // ánh hào quang phủ lên giáp khi mặc đồ từ Sử Thi (tím) trở lên; đồ thấp hơn không phát sáng
     let top = -1; for (const v in P) if (P[v] && P[v].rar > top) top = P[v].rar;
     if (top >= 3 && dead < 1) {
       const c2 = RCOL[top]; ctx.save(); ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = (0.12 + 0.08 * Math.sin(t * 3.2)) * (top >= 6 ? 1.5 : 1); ctx.shadowColor = c2; ctx.shadowBlur = 12;
-      ctx.drawImage(pc, 0, 0, PW, PH, ox - 4 / DPR, oy - 4 / DPR, PW / DPR, PH / DPR); ctx.shadowBlur = 0;
+      rigDraw(ctx, pc, 0, 0, PW, PH, ox - 4 / DPR, oy - 4 / DPR, PW / DPR, PH / DPR, ox, oy, Wc, Hc, RIG); ctx.shadowBlur = 0;
       // dải sáng chạy dọc người
       const k = (t * 0.45) % 1, sy = oy + Hc * (LOPM.figTop + (1 - k) * (LOPM.feet - LOPM.figTop));
       const g = ctx.createLinearGradient(0, sy - 18, 0, sy + 18); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, c2); g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -616,13 +634,14 @@ function drawPaper(ctx, x, y, sc, L, facing, pose) {
       ctx.restore();
     }
   }
-  const hx = ox + Wc * LOPM.hand[0], hy = oy + Hc * LOPM.hand[1], sx = ox + Wc * LOPM.off[0], sy = oy + Hc * LOPM.off[1];
+  let hx = ox + Wc * LOPM.hand[0], hy = oy + Hc * LOPM.hand[1]; const sx = ox + Wc * LOPM.off[0], sy = oy + Hc * LOPM.off[1];
+  { const px = ox + Wc * 0.63, py = oy + Hc * 0.405, c = Math.cos(armR), s2 = Math.sin(armR), dx0 = hx - px, dy0 = hy - py; hx = px + dx0 * c - dy0 * s2; hy = py + dx0 * s2 + dy0 * c; } // bàn tay theo cánh tay
   if (L.sh && ready(L.sh)) { const si = SPR[L.sh], shh = H * 0.44, sw = shh * si.naturalWidth / si.naturalHeight;
     if (L.sR >= 3) { ctx.shadowColor = RCOL[L.sR]; ctx.shadowBlur = 8 + L.sR * 2; }
     ctx.drawImage(si, sx - sw / 2 + H * 0.05, sy - shh * 0.48, sw, shh); ctx.shadowBlur = 0; }
   const wid2 = L.wk && wpnTierId(L.wk, L.wR);
   if (wid2 && ready(wid2)) { const wi = SPR[wid2], wl = H * (WPN_LEN[L.wk] || 0.7), ww = wl * wi.naturalWidth / wi.naturalHeight;
-    const ang = arm < 0.6 ? 0.25 + (arm - 0.6) / 2.7 * 2.3 : 0.25 + (arm - 0.6) / 0.7 * 1.45;
+    let ang = arm < 0.6 ? 0.25 + (arm - 0.6) / 2.7 * 2.3 : 0.25 + (arm - 0.6) / 0.7 * 1.45; if (pose.palm > 0) ang = ang * (1 - pose.palm) + 0.6 * pose.palm; // đẩy chưởng: kiếm chĩa ra trước
     ctx.save(); ctx.translate(hx, hy); ctx.rotate(ang);
     ctx.shadowBlur = 0; // quầng sáng vũ khí vẽ trong drawWeaponFx (ôm đúng hình)
     drawWeaponFx(ctx, wi, ww, wl, L.wR, t, L.wk, L.wFire); ctx.restore(); }
@@ -640,11 +659,11 @@ function imgSil(im, col) { // hình bóng tô màu có lề + làm mờ (dùng c
   x.filter = `blur(${Math.round(P * 0.4)}px)`; x.drawImage(im, P, P); x.drawImage(im, P, P); x.filter = 'none'; x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height);
   return (im.__msil[col] = { c, p: P / H });
 }
-function monsterSilGlow(ctx, im, L, W, H, t) {
+function monsterSilGlow(ctx, im, L, W, H, t, rig) {
   const rk = L.rank, ec = ELEM[L.elem] ? ELEM[L.elem].c : '#fff', S2 = imgSil(im, rk >= 2 ? RANK_COL[rk] : ec), pw = S2.p * H;
   const pwr = L.pw != null ? L.pw : rk * 0.4; ctx.save(); ctx.shadowBlur = 0; ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(0.95, 0.2 + pwr * 0.48) * (0.75 + 0.25 * Math.sin(t * 3)); // càng mạnh càng sáng
-  ctx.drawImage(S2.c, -W / 2 - pw, -H - pw, W + pw * 2, H + pw * 2);
-  if (rk >= 2 || pwr >= 1) { const S3 = imgSil(im, ec); ctx.globalAlpha = 0.3 + 0.15 * Math.sin(t * 2.2 + 1); ctx.drawImage(S3.c, -W / 2 - pw * 0.6, -H - pw * 0.6, W + pw * 1.2, H + pw * 1.2); }
+  rigDraw(ctx, S2.c, 0, 0, S2.c.width, S2.c.height, -W / 2 - pw, -H - pw, W + pw * 2, H + pw * 2, -W / 2, -H, W, H, rig || []); // quầng sáng xoay theo thân
+  if (rk >= 2 || pwr >= 1) { const S3 = imgSil(im, ec); ctx.globalAlpha = 0.3 + 0.15 * Math.sin(t * 2.2 + 1); rigDraw(ctx, S3.c, 0, 0, S3.c.width, S3.c.height, -W / 2 - pw * 0.6, -H - pw * 0.6, W + pw * 1.2, H + pw * 1.2, -W / 2, -H, W, H, rig || []); }
   ctx.restore();
 }
 function monsterFxBack(ctx, L, W, H, sc, t) {
@@ -787,11 +806,13 @@ function drawFighter(ctx, x, y, sc, L, facing, pose) {
   if (!pose.still) ctx.transform(1, 0, Math.sin(t * 1.6 + x * 0.03) * (L.boss ? 0.026 : 0.02), 1, 0, 0); // đung đưa cả khối, chân đứng yên
   if (glow && !B) { ctx.shadowColor = glow; ctx.shadowBlur = L.boss ? 12 : Math.min(10, 4 + (L.tier || 2) * 1.5); }
   const wid = useLayer ? bodyId : L.spr;
-  if (L.monster && (L.rank >= 1 || (L.pw || 0) >= 0.15) && dead < 1) monsterSilGlow(ctx, im, L, W, H, t);
-  ctx.drawImage(im, -W / 2, -H, W, H);
+  const mFwd = L.faceL ? -1 : 1, mArm = arm < 0.6 ? (arm - 0.6) / 2.7 * -0.32 : (arm - 0.6) / 0.85 * 0.45, mLeg = legRotOf(pose.walk) * 0.6;
+  const MRIG = (L.monster && dead <= 0) ? [{ r: [-0.08, -0.08, 1.08, 0.56], p: [0.5, 0.6], a: mFwd * (mArm + (pose.palm || 0) * 0.22) }, { r: [-0.08, 0.74, 0.5, 1.08], p: [0.4, 0.74], a: mLeg, back: true }, { r: [0.5, 0.74, 1.08, 1.08], p: [0.6, 0.74], a: -mLeg }] : [];
+  if (L.monster && (L.rank >= 1 || (L.pw || 0) >= 0.15) && dead < 1) monsterSilGlow(ctx, im, L, W, H, t, MRIG);
+  rigDraw(ctx, im, 0, 0, im.naturalWidth, im.naturalHeight, -W / 2, -H, W, H, -W / 2, -H, W, H, MRIG);
   if (L.monster && (L.rank >= 1 || (L.pw || 0) >= 0.3) && dead < 1 && !(S && S.noFx)) monsterFxFront(ctx, L, W, H, sc, t);
   ctx.shadowBlur = 0;
-  if (pose.flash > 0 && SPR_WHITE[wid]) { ctx.globalAlpha = pose.flash * 0.75; ctx.drawImage(SPR_WHITE[wid], -W / 2, -H, W, H); ctx.globalAlpha = 1 - dead * 0.35; }
+  if (pose.flash > 0 && SPR_WHITE[wid]) { ctx.globalAlpha = pose.flash * 0.75; const wi2 = SPR_WHITE[wid]; rigDraw(ctx, wi2, 0, 0, wi2.width || wi2.naturalWidth, wi2.height || wi2.naturalHeight, -W / 2, -H, W, H, -W / 2, -H, W, H, MRIG); ctx.globalAlpha = 1 - dead * 0.35; }
   const A = anchorOf(bodyId);
   const ov = (id, R2, cx, cy, w, alignBottom) => {
     if (!id || !ready(id)) return; const oi = SPR[id], h2 = w * oi.naturalHeight / oi.naturalWidth;
@@ -1289,7 +1310,7 @@ function simStep() {
 function update(dt) {
   const { A, O } = B;
   B.t += dt;
-  for (const f of [A, O]) { f.flash = Math.max(0, f.flash - dt / 200); f.shownHp += (f.hp - f.shownHp) * Math.min(1, dt / 150); }
+  for (const f of [A, O]) { f.palm = Math.max(0, (f.palm || 0) - dt / 560); f.flash = Math.max(0, f.flash - dt / 200); f.shownHp += (f.hp - f.shownHp) * Math.min(1, dt / 150); }
   B.shake = Math.max(0, B.shake - dt / 30);
   // khựng hình khi trúng đòn (hit-stop) và zoom ống kính hồi về
   if (B.hitstop > 0) { B.hitstop -= dt; dt *= 0.15; }
@@ -1370,6 +1391,7 @@ function doAction(actor, tgt, fast) {
       B.banner = { txt: PERKS[perk].n, life: 800, c: PERKS[perk].c, side: actor.side }; sfx('skill');
       const fxid = FX_SPR[perk]; if (fxid && ready(fxid)) B.fx.push({ kind: 'img', id: fxid, x: (perk === 'heal' || perk === 'guard') ? actor.x : tgt.x, y: 360 - 80, life: 650, max: 650, flip: actor.side > 0, sc: fxid === 'fx-bang' ? 0.6 : 1 }); // băng thu nhỏ
       B.tint = { c: PERKS[perk].c, life: 260 };
+      if (perk !== 'heal' && perk !== 'guard') { actor.palm = 1; B.fx.push({ kind: 'palm', x0: actor.x + (actor.side < 0 ? 34 : -34), x1: tgt.x, y: 360 - 92, c: PERKS[perk].c, life: 460, max: 460 }); } // đẩy chưởng
     }
     actor.swC = PERKS[perk].c;
     if (perk === 'fire') mult = 1.8; if (perk === 'ice') mult = 1.3; if (perk === 'thunder') mult = 1.5; if (perk === 'leech') mult = 1.4;
@@ -1481,7 +1503,7 @@ function drawBattle(now) {
     const dx = f.lunge * 42 * dir - dir * (f.kb || 0) * 14; // lao tới + giật lùi khi trúng
     const fsc = 1.0 * Math.pow(BH / 640, 0.7); // máy càng dài, nhân vật càng to (nhỏ lại ~10% theo yêu cầu)
     const hx = f.side < 0 ? 80 : 280, fitW = 2 * Math.min(hx, 360 - hx) + 36, fitH = ground + Math.round((BH - 640) * 0.62) - 130;
-    drawFighter(ctx, f.x + dx, ground, fsc, f.look, dir, { key: 'b' + f.side, t: now / 1000, arm: f.arm, dead: f.dead, walk: f.walk || (f.lunge > 0 ? Math.min(1, f.lunge) * Math.PI : 0), flash: f.flash, maxW: 170, fitW, fitH }); // lao tới = bước nhún lên khỏi mặt đất
+    drawFighter(ctx, f.x + dx, ground, fsc, f.look, dir, { key: 'b' + f.side, t: now / 1000, arm: f.arm, dead: f.dead, walk: f.walk || (f.lunge > 0 ? Math.min(1, f.lunge) * Math.PI * 1.5 : 0), palm: f.palm || 0, flash: f.flash, maxW: 170, fitW, fitH }); // lao tới = bước nhún lên khỏi mặt đất
     if (f.swoosh > 0 && f.look && f.look.monster) drawSwoosh(ctx, f, dx, ground); // chỉ quái có vệt chém (ảnh tĩnh, cần thấy lượt quái đánh); nhân vật đã có động tác vung vũ khí
     if (!f.dead) drawStatusFx(ctx, f, f.x + dx, ground, fsc, now / 1000);
   }
@@ -1493,6 +1515,14 @@ function drawBattle(now) {
       const k = 1 - p.life / p.max; ctx.globalAlpha = (1 - k) * 0.9; ctx.strokeStyle = p.c; ctx.lineWidth = 6 * (1 - k) + 1;
       ctx.shadowColor = p.c; ctx.shadowBlur = 20; ctx.beginPath(); ctx.ellipse(p.x, p.y + oy, 22 + k * 58, 9 + k * 20, 0, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath(); ctx.ellipse(p.x, p.y + oy - 60, 10 + k * 50, 10 + k * 50, 0, 0, Math.PI * 2); ctx.stroke(); ctx.shadowBlur = 0; ctx.globalAlpha = 1; continue;
+    }
+    if (p.kind === 'palm') { // chưởng: quả cầu sáng bay từ lòng bàn tay tới đối thủ, đuôi mờ dần
+      const k = 1 - p.life / p.max, e = k < 0.15 ? 0 : Math.min(1, (k - 0.15) / 0.7), px = p.x0 + (p.x1 - p.x0) * e, py = p.y + oy - Math.sin(e * Math.PI) * 10, r = 9 + Math.min(1, k / 0.15) * 9;
+      ctx.save(); ctx.globalAlpha = k > 0.85 ? (1 - k) / 0.15 : 1;
+      for (let i = 4; i >= 1; i--) { const tx = px - (p.x1 - p.x0) * 0.05 * i, g = ctx.createRadialGradient(tx, py, 0, tx, py, r * (1 - i * 0.12)); g.addColorStop(0, p.c); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.globalAlpha *= 0.85; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(tx, py, r, 0, Math.PI * 2); ctx.fill(); }
+      const g2 = ctx.createRadialGradient(px, py, 0, px, py, r * 1.6); g2.addColorStop(0, '#ffffff'); g2.addColorStop(0.35, p.c); g2.addColorStop(1, 'rgba(0,0,0,0)'); ctx.globalAlpha = 1; ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(px, py, r * 1.6, 0, Math.PI * 2); ctx.fill();
+      if (k < 0.2) { ctx.globalAlpha = 1 - k / 0.2; ctx.strokeStyle = p.c; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x0, p.y + oy, 8 + k * 120, 0, Math.PI * 2); ctx.stroke(); } // vòng nén ở lòng bàn tay
+      ctx.restore(); ctx.globalAlpha = 1; continue;
     }
     if (p.kind === 'img') {
       const k = 1 - p.life / p.max, im = SPR[p.id], s2 = 140 * (p.sc || 1) * (0.6 + k * 0.6), w2 = s2 * im.naturalWidth / im.naturalHeight;
