@@ -237,9 +237,12 @@ const FX_SPR = { fire: 'fx-lua', ice: 'fx-bang', thunder: 'fx-set', poison: 'fx-
 const ready = (id) => SPR[id] && SPR[id].complete && SPR[id].naturalWidth > 0;
 // Nạp ảnh + bản bóng trắng (để nháy khi trúng đòn)
 const SPR = {}, SPR_WHITE = {};
+// Quái có khung hoạt ảnh vẽ tay (Gemini): f0 nghỉ · f1 lấy đà · f2 bổ · f3 thu đòn. k = cao khung / cao dáng nghỉ, ax = trục chân
+const MON_ANIM = { 'oni-samurai': { k: 1.147, ax: 0.491 } };
+function monFrameId(id, arm) { if (!MON_ANIM[id]) return null; const f = arm < -0.6 ? 1 : arm > 1.3 ? 2 : arm > 0.85 ? 3 : 0; const fid = `${id}-f${f}`; return ready(fid) ? fid : null; }
 function loadSprites() {
   const fx = new Set(Object.values(FX_SPR));
-  for (const id of [...new Set([...HERO_SPR, ...MONSTERS.map(m => m.id), ...OUTFITS.map(o => o.spr), ...BODY_SPR, ...BALD_SPR, ...HELM_SPR, ...BOOT_SPR, ...PAUL_SPR, ...Object.values(WPN_SPR), ...Object.values(WPN_SPR).flatMap(b => [1, 2, 3, 4, 5, 6, 7, 8].map(k => `${b}-${k}`)), ...SHIELD_SPR, ...LOP_IDS, ...fx])]) {
+  for (const id of [...new Set([...HERO_SPR, ...MONSTERS.map(m => m.id), ...Object.keys(MON_ANIM).flatMap(k => [0, 1, 2, 3].map(i => `${k}-f${i}`)), ...OUTFITS.map(o => o.spr), ...BODY_SPR, ...BALD_SPR, ...HELM_SPR, ...BOOT_SPR, ...PAUL_SPR, ...Object.values(WPN_SPR), ...Object.values(WPN_SPR).flatMap(b => [1, 2, 3, 4, 5, 6, 7, 8].map(k => `${b}-${k}`)), ...SHIELD_SPR, ...LOP_IDS, ...fx])]) {
     const im = new Image();
     im.onload = () => {
       const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
@@ -750,7 +753,8 @@ function drawFighter(ctx, x, y, sc, L, facing, pose) {
   const bodyId = fine ? L.bald : L.body && (ready(L.body) ? L.body : BODY_FALLBACK[L.body]);
   const useLayer = L.layered && bodyId && ready(bodyId);
   if (paper) return drawPaper(ctx, x, y, sc, L, facing, pose);
-  const im = useLayer ? SPR[bodyId] : SPR[L.spr];
+  const _fid = L.monster && pose ? monFrameId(L.spr, pose.arm != null ? pose.arm : 0.6) : null, _am = _fid && MON_ANIM[L.spr];
+  const im = _fid ? SPR[_fid] : useLayer ? SPR[bodyId] : SPR[L.spr];
   if (!im || !im.complete || !im.naturalWidth) return drawKnight(ctx, x, y, sc, L, facing, pose);
   pose = pose || {};
   const t = pose.t != null ? pose.t : performance.now() / 1000;
@@ -760,6 +764,7 @@ function drawFighter(ctx, x, y, sc, L, facing, pose) {
   if (pose.maxW && W > mwCap) { H *= mwCap / W; W = mwCap; } // chỉ con quá bè (rộng > 1,3× cao) mới thu lại
   if (pose.fitW > 0 && W > pose.fitW) { H *= pose.fitW / W; W = pose.fitW; } // không tràn mép màn hình
   if (pose.fitH > 0 && H > pose.fitH) { W *= pose.fitH / H; H = pose.fitH; } // không chạm thanh máu phía trên
+  if (_am) { const f0 = SPR[L.spr + '-f0'] || im; H *= _am.k; W = H * im.naturalWidth / im.naturalHeight; void f0; } // khung hoạt ảnh: giữ cỡ dáng như ảnh gốc, các khung cùng tỉ lệ
   const dead = pose.dead || 0;
   ctx.save();
   ctx.translate(x, y);
@@ -794,7 +799,7 @@ function drawFighter(ctx, x, y, sc, L, facing, pose) {
   }
   // tư thế: nghiêng theo pha vung đòn, thở, ngã khi thua
   const arm = pose.arm != null ? pose.arm : 0.6;
-  const lean = (arm < 0.6 ? (arm - 0.6) / 2.7 * 0.16 : (arm - 0.6) / 0.7 * 0.13) + (pose.palm || 0) * 0.12 + (pose.walk ? Math.sin(pose.walk * 2) * 0.06 : 0); // quái: ngả hẳn ra sau lấy đà rồi đổ người bổ tới
+  const lean = ((arm < 0.6 ? (arm - 0.6) / 2.7 * 0.16 : (arm - 0.6) / 0.7 * 0.13) + (pose.palm || 0) * 0.12) * (_am ? 0.25 : 1) + (pose.walk ? Math.sin(pose.walk * 2) * 0.06 : 0); // quái: ngả hẳn ra sau lấy đà rồi đổ người bổ tới
   const breathe = 1 + Math.sin(t * 2.4 + x) * 0.018 + (arm < 0.6 ? (0.6 - arm) / 2.7 * 0.05 : -Math.max(0, arm - 0.6) / 0.85 * 0.03);
   const hop = pose.walk ? Math.abs(Math.sin(pose.walk * 2)) * 7 * sc : 0;
   ctx.scale(L.faceL ? -facing : facing, 1); // ảnh vẽ sẵn quay trái thì lật ngược để luôn nhìn về đối thủ
