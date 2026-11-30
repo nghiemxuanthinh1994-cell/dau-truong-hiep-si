@@ -11,7 +11,7 @@
   #app{max-width:440px;height:100%;margin:0 auto;display:flex;flex-direction:column;padding:10px 12px;gap:8px}
   h1{font-size:16px;text-align:center;color:var(--gold)}
   .hint{font-size:12px;color:#b8a9da;text-align:center}
-  #stage{width:100%;aspect-ratio:160/120;image-rendering:pixelated;image-rendering:crisp-edges;border:2px solid var(--line);border-radius:10px;background:#000}
+  #stage{width:100%;aspect-ratio:192/144;image-rendering:pixelated;image-rendering:crisp-edges;border:2px solid var(--line);border-radius:10px;background:#000}
   .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   button{font:inherit;font-weight:800;color:var(--txt);border:0;border-radius:10px;padding:12px 6px;background:var(--panel);cursor:pointer}
   button.ok{background:linear-gradient(#ffb02e,#e0611b);color:#2a1200}
@@ -21,198 +21,249 @@
 <body>
 <div id="app">
   <h1>Thử Pixel Art — Đấu Trường Hiệp Sĩ</h1>
-  <p class="hint">Nhân vật dựng từ bộ phận pixel: tay, chân, vũ khí cử động theo từng khung hình.</p>
-  <canvas id="stage" width="160" height="120"></canvas>
+  <p class="hint">Vẽ lại nhân vật cũ bằng pixel: tay, chân, vũ khí cử động theo từng khung hình.</p>
+  <canvas id="stage" width="192" height="144"></canvas>
   <div id="tier"></div>
   <div class="row">
     <button id="bAtk" class="ok">⚔ Chém</button>
     <button id="bSkill" class="ok">✋ Ra chưởng</button>
     <button id="bMon">👹 Quái đánh</button>
-    <button id="bGear">🛡 Đổi bộ đồ</button>
+    <button id="bGear">🛡 Đổi bộ giáp</button>
   </div>
   <button id="bAuto">▶ Tự động đánh: BẬT</button>
 </div>
 <script>
 // ===== Công cụ vẽ pixel =====
 const cv = document.getElementById('stage'), X = cv.getContext('2d'); X.imageSmoothingEnabled = false;
-const W = 160, H = 120, GROUND = 98;
+const W = 192, H = 144, GROUND = 120;
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; return [c, x]; };
-const dir = (a) => [Math.sin(a), Math.cos(a)]; // góc tính từ hướng xuống; dương = về phía trước
-function seg(c, x0, y0, x1, y1, w, col) { const d = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(d * 1.6)); c.fillStyle = col; for (let i = 0; i <= n; i++) { const t = i / n; c.fillRect(Math.round(x0 + (x1 - x0) * t - w / 2), Math.round(y0 + (y1 - y0) * t - w / 2), w, w); } }
-function px(c, x, y, w, h, col) { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), w, h); }
+const dir = (a) => [Math.sin(a), Math.cos(a)]; // góc tính từ hướng xuống; dương = về phía trước (bên phải)
+const R = Math.round;
+function px(c, x, y, w, h, col) { c.fillStyle = col; c.fillRect(R(x), R(y), w, h); }
+function seg(c, x0, y0, x1, y1, w, col) { const d = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(d * 1.6)); c.fillStyle = col; for (let i = 0; i <= n; i++) { const t = i / n; c.fillRect(R(x0 + (x1 - x0) * t - w / 2), R(y0 + (y1 - y0) * t - w / 2), w, w); } }
 function limb(c, x, y, a1, l1, a2, l2, w1, w2, c1, c2, hi) {
-  const [dx1, dy1] = dir(a1), ex = x + dx1 * l1, ey = y + dy1 * l1; seg(c, x, y, ex, ey, w1, c1);
-  const [dx2, dy2] = dir(a2), fx = ex + dx2 * l2, fy = ey + dy2 * l2; seg(c, ex, ey, fx, fy, w2, c2);
-  if (hi) { seg(c, x + 0.5, y, ex + 0.5, ey, 1, hi); } return [ex, ey, fx, fy];
+  const [dx1, dy1] = dir(a1), ex = x + dx1 * l1, ey = y + dy1 * l1; seg(c, x, y, ex, ey, w1, c1); if (hi) seg(c, x + 1, y, ex + 1, ey, 1, hi);
+  const [dx2, dy2] = dir(a2), fx = ex + dx2 * l2, fy = ey + dy2 * l2; seg(c, ex, ey, fx, fy, w2, c2); return [ex, ey, fx, fy];
 }
-function outline(c, w, h, col) { // viền tối 1 pixel quanh hình — nét đặc trưng pixel art
+function outline(c, w, h, col) { // viền tối 1 pixel quanh hình
   const d = c.getImageData(0, 0, w, h), a = d.data, o = new Uint8ClampedArray(a); const [r, g, b] = col;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if (a[i + 3]) continue;
-    const n = (x > 0 && a[i - 1]) || (x < w - 1 && a[i + 7]) || (y > 0 && a[i - w * 4 + 3]) || (y < h - 1 && a[i + w * 4 + 3]);
-    if (n) { o[i] = r; o[i + 1] = g; o[i + 2] = b; o[i + 3] = 255; } }
+    if ((x > 0 && a[i - 1]) || (x < w - 1 && a[i + 7]) || (y > 0 && a[i - w * 4 + 3]) || (y < h - 1 && a[i + w * 4 + 3])) { o[i] = r; o[i + 1] = g; o[i + 2] = b; o[i + 3] = 255; } }
   d.data.set(o); c.putImageData(d, 0, 0);
 }
 function whiten(c, w, h, k) { const d = c.getImageData(0, 0, w, h), a = d.data; for (let i = 0; i < a.length; i += 4) if (a[i + 3]) { a[i] += (255 - a[i]) * k; a[i + 1] += (255 - a[i + 1]) * k; a[i + 2] += (255 - a[i + 2]) * k; } c.putImageData(d, 0, 0); }
+function shade(hex, k) { const n = parseInt(hex.slice(1), 16); const f = (v) => R(k < 0 ? v * (1 + k) : v + (255 - v) * k); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; }
 
-// ===== Bộ đồ nhân vật (đổi được, mỗi bộ đổi màu/chi tiết từng bộ phận) =====
+// ===== 9 bộ giáp giống bản vẽ cũ =====
+// body: thân, sleeve: tay áo, glove: găng/bao tay, pants, boots, skirt (váy giáp/vạt áo), helm: mũ (null = để lộ tóc), deco: chi tiết riêng
 const TIERS = [
-  { n: 'Áo Vải (Thường)', armor: '#8a5a32', armorHi: '#b07a48', pants: '#5b4a7a', boots: '#5a3a22', glove: '#7a4a2a', helm: null, hair: '#6a3a1a', shield: null, blade: '#cfd6de', bladeHi: '#ffffff', hilt: '#6a4020', guard: '#8a8a8a' },
-  { n: 'Giáp Sắt (Tinh Luyện)', armor: '#7d8a99', armorHi: '#b8c4d0', pants: '#4a4f5c', boots: '#3c3f48', glove: '#5f6a78', helm: '#8f9bab', hair: '#6a3a1a', shield: '#7a5a3a', shieldRim: '#9aa4b0', blade: '#dfe6ee', bladeHi: '#ffffff', hilt: '#4a3a2a', guard: '#9aa4b0' },
-  { n: 'Giáp Kỵ Sĩ (Sử Thi)', armor: '#3a4fa8', armorHi: '#6f8ae0', pants: '#2a2f5a', boots: '#2a2a3a', glove: '#d4a43a', helm: '#3a4fa8', plume: '#b45cff', hair: '#6a3a1a', shield: '#3a4fa8', shieldRim: '#ffd24a', blade: '#e8f0ff', bladeHi: '#ffffff', hilt: '#5a2a8a', guard: '#ffd24a', glow: '#b45cff' },
-  { n: 'Giáp Hỏa Long (Thần Thoại)', armor: '#b8321e', armorHi: '#ff7a3a', pants: '#5a1a14', boots: '#3a1410', glove: '#ffc23a', helm: '#d8a020', plume: '#ff5a1a', hair: '#6a3a1a', shield: '#b8321e', shieldRim: '#ffd24a', blade: '#ffb84a', bladeHi: '#fff2a0', hilt: '#3a1a10', guard: '#ffd24a', glow: '#ff6a1a' },
+  { n: '0 · Áo Vải', body: '#8a5a32', bodyHi: '#ad7a4a', sleeve: '#d8c6a0', glove: '#7a4a2a', pants: '#6a6c8c', boots: '#5a3a22', skirt: '#6a6c8c', belt: '#4a2c16', helm: null, deco: 'patch' },
+  { n: '1 · Giáp Lưới Sắt', body: '#5e6168', bodyHi: '#8e9198', sleeve: '#6e7178', glove: '#7e8188', pants: '#4e5158', boots: '#5e6168', skirt: '#5e6168', belt: '#3a3030', helm: '#8a8d94', pad: '#8a8d94' },
+  { n: '2 · Giáp Sắt + Áo Choàng Lục', body: '#3f7a3a', bodyHi: '#5a9a52', sleeve: '#80838a', glove: '#8a5a32', pants: '#5e6168', boots: '#6a4224', skirt: '#3f7a3a', belt: '#5a3a1e', helm: '#8f9299', pad: '#9a9da4' },
+  { n: '3 · Giáp Thép Lam', body: '#6f8aaa', bodyHi: '#a8c0dc', sleeve: '#6f8aaa', glove: '#5f7a9a', pants: '#56708e', boots: '#5f7a9a', skirt: '#6f8aaa', belt: '#6a4a2a', helm: '#7f9aba', pad: '#8aa6c6', visor: true },
+  { n: '4 · Hắc Kỵ Sĩ', body: '#2e2a33', bodyHi: '#4e4858', sleeve: '#2e2a33', glove: '#3a3540', pants: '#2a2630', boots: '#2e2a33', skirt: '#5a2a8a', belt: '#c9a040', trim: '#c9a040', helm: '#36323c', pad: '#3e3a46', plume: '#9a3adf', gem: '#c06aff', spikes: true },
+  { n: '5 · Long Giáp Hồng Kim', body: '#d8a12a', bodyHi: '#ffd860', sleeve: '#c88a1a', glove: '#d8a12a', pants: '#a83a1e', boots: '#c88a1a', skirt: '#b8321e', belt: '#7a2a14', trim: '#b8321e', helm: '#e0aa30', pad: '#e8b440', plume: '#e83a1a', dragon: true, glow: '#ffb02e' },
+  { n: '6 · Băng Tinh Giáp', body: '#c8d2dc', bodyHi: '#ffffff', sleeve: '#b8c4d0', glove: '#c8d2dc', pants: '#6a8aa8', boots: '#b8c4d0', skirt: '#4a9ad8', belt: '#5a7a98', trim: '#5ad8ff', helm: '#d0dae4', pad: '#dde6ee', crystal: '#5ad8ff', glow: '#7ae0ff' },
+  { n: '7 · Hồng Tinh Giáp', body: '#d85a9a', bodyHi: '#ff9ac8', sleeve: '#c84a8a', glove: '#d85a9a', pants: '#9a3a6a', boots: '#c84a8a', skirt: '#b83a7a', belt: '#7a2a54', trim: '#ffc0e0', helm: '#e06aa6', pad: '#ec7ab4', crystal: '#ff7ac0', glow: '#ff7ac0' },
+  { n: '8 · Hoàng Kim Long Giáp', body: '#e8b020', bodyHi: '#fff070', sleeve: '#d89a10', glove: '#e8b020', pants: '#c88a10', boots: '#d89a10', skirt: '#e8b020', belt: '#a86a10', trim: '#ff8a1a', helm: '#f0bc30', pad: '#f8c840', plume: '#ff7a1a', dragon: true, glow: '#ffd24a' },
 ];
-const SKIN = '#f2c49a', SKIN_D = '#d49a72', EYE = '#1a1020';
+const SKIN = '#f2c09a', SKIN_D = '#d8966e', EYE = '#2a1a14', HAIR = '#6b3a1e', HAIR_HI = '#9a5a2e', HAIR_D = '#4a2610';
 
 // ===== Tư thế (keyframe). Góc: 0 = chỉ xuống, + = về phía trước =====
 const HERO_POSE = {
-  idle:   { lean: 0, tF: .18, sF: .05, tB: -.18, sB: -.08, uF: .35, lF: 1.25, wA: 2.7, uB: -.15, lB: .35, bob: 0, dx: 0 },
-  wind:   { lean: -.18, tF: .3, sF: .1, tB: -.32, sB: -.15, uF: -2.65, lF: -2.25, wA: -2.3, uB: .2, lB: .6, bob: 1, dx: -1 },
-  strike: { lean: .28, tF: .7, sF: .25, tB: -.55, sB: -.2, uF: 1.35, lF: 1.5, wA: 1.2, uB: -.4, lB: .1, bob: -1, dx: 4 },
-  palm:   { lean: .22, tF: .55, sF: .2, tB: -.45, sB: -.15, uF: .1, lF: .9, wA: 2.3, uB: 1.45, lB: 1.55, bob: -1, dx: 3 },
-  hurt:   { lean: -.32, tF: .1, sF: .3, tB: -.35, sB: .1, uF: -.4, lF: .2, wA: 2.95, uB: -.6, lB: -.2, bob: 1, dx: -3 },
+  idle:   { lean: 0,    tF: .18, sF: .05, tB: -.18, sB: -.08, uF: .35,  lF: 1.25, wA: 2.7,  uB: -.15, lB: .3,  bob: 0,  dx: 0 },
+  wind:   { lean: -.18, tF: .3,  sF: .1,  tB: -.32, sB: -.15, uF: -2.65, lF: -2.25, wA: -2.3, uB: .25, lB: .6,  bob: 1,  dx: -1 },
+  strike: { lean: .28,  tF: .7,  sF: .25, tB: -.55, sB: -.2,  uF: 1.35, lF: 1.5,  wA: 1.2,  uB: -.45, lB: .1, bob: -1, dx: 4 },
+  palm:   { lean: .22,  tF: .55, sF: .2,  tB: -.45, sB: -.15, uF: .1,   lF: .9,   wA: 2.3,  uB: 1.45, lB: 1.55, bob: -1, dx: 3 },
+  hurt:   { lean: -.32, tF: .1,  sF: .3,  tB: -.35, sB: .1,   uF: -.4,  lF: .2,   wA: 2.95, uB: -.6, lB: -.2, bob: 1,  dx: -3 },
 };
 const MON_POSE = {
-  idle:   { lean: .05, tF: .2, sF: .05, tB: -.2, sB: -.1, uF: -.35, lF: 2.75, wA: -1.95, uB: .15, lB: .5, bob: 0, dx: 0 },
-  wind:   { lean: -.22, tF: .3, sF: .1, tB: -.35, sB: -.15, uF: -2.75, lF: -2.95, wA: -1.9, uB: .5, lB: .9, bob: 2, dx: -2 },
-  strike: { lean: .35, tF: .75, sF: .3, tB: -.6, sB: -.2, uF: 1.3, lF: 1.4, wA: 1.0, uB: -.3, lB: .2, bob: -2, dx: 5 },
-  palm:   { lean: .25, tF: .6, sF: .2, tB: -.5, sB: -.15, uF: -.35, lF: 2.75, wA: -1.95, uB: 1.4, lB: 1.5, bob: -1, dx: 3 },
-  hurt:   { lean: -.35, tF: .1, sF: .3, tB: -.4, sB: .1, uF: .2, lF: 1.6, wA: -2.8, uB: -.5, lB: -.1, bob: 2, dx: -4 },
+  idle:   { lean: .05,  tF: .22, sF: .05, tB: -.22, sB: -.1, uF: -.35, lF: 2.75, wA: -1.95, uB: .15, lB: .5,  bob: 0,  dx: 0 },
+  wind:   { lean: -.22, tF: .3,  sF: .1,  tB: -.35, sB: -.15, uF: -2.75, lF: -2.95, wA: -1.9, uB: .5, lB: .9,  bob: 2,  dx: -2 },
+  strike: { lean: .35,  tF: .75, sF: .3,  tB: -.6,  sB: -.2, uF: 1.3,  lF: 1.4,  wA: 1.0,  uB: -.3, lB: .2,  bob: -2, dx: 5 },
+  palm:   { lean: .25,  tF: .6,  sF: .2,  tB: -.5,  sB: -.15, uF: -.35, lF: 2.75, wA: -1.95, uB: 1.4, lB: 1.5, bob: -1, dx: 3 },
+  hurt:   { lean: -.35, tF: .1,  sF: .3,  tB: -.4,  sB: .1,  uF: .2,   lF: 1.6,  wA: -2.8, uB: -.5, lB: -.1, bob: 2,  dx: -4 },
 };
 const lerp = (a, b, k) => a + (b - a) * k;
 const ease = (k) => k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
 function blend(A, B, k) { const o = {}; for (const key in A) o[key] = lerp(A[key], B[key], k); return o; }
-function walkify(P, ph, amt) { const s = Math.sin(ph); P = Object.assign({}, P); P.tF += s * .55 * amt; P.tB -= s * .55 * amt; P.sF = P.tF * .5 - Math.max(0, s) * .5 * amt; P.sB = P.tB * .5 - Math.max(0, -s) * .5 * amt; P.uB += -s * .4 * amt; P.bob += Math.abs(Math.cos(ph)) * 1.2 * amt; return P; }
+function walkify(P, ph) { const s = Math.sin(ph); P = Object.assign({}, P); P.tF += s * .55; P.tB -= s * .55; P.sF = P.tF * .5 - Math.max(0, s) * .5; P.sB = P.tB * .5 - Math.max(0, -s) * .5; P.uB += -s * .4; P.bob += Math.abs(Math.cos(ph)) * 1.5; return P; }
 
-// ===== Vẽ hiệp sĩ (64x64, quay phải) =====
-const [hb, hx] = mk(64, 64);
+// ===== Đầu chibi kiểu nhân vật cũ (quay phải 3/4) =====
+function drawHead(c, cx, cy, T, t) {
+  cx = R(cx); cy = R(cy);
+  // tóc phía sau
+  px(c, cx - 10, cy - 6, 4, 10, HAIR_D);
+  // mặt
+  px(c, cx - 9, cy - 7, 18, 14, SKIN); px(c, cx - 8, cy - 8, 16, 1, SKIN); px(c, cx - 8, cy + 7, 15, 1, SKIN); px(c, cx - 6, cy + 8, 11, 1, SKIN_D);
+  px(c, cx - 9, cy - 2, 3, 8, SKIN_D); px(c, cx - 8, cy, 3, 3, '#e8a882'); px(c, cx - 7, cy + 1, 1, 1, SKIN_D); // tai
+  // mắt to + lông mày nhíu (vẻ quyết tâm như bản cũ)
+  px(c, cx + 3, cy, 3, 4, EYE); px(c, cx + 4, cy, 1, 1, '#ffffff'); px(c, cx + 3, cy + 3, 3, 1, '#5a3020');
+  px(c, cx - 2, cy, 2, 4, EYE); px(c, cx - 2, cy, 1, 1, '#ffffff');
+  px(c, cx + 2, cy - 1, 2, 1, HAIR_D); px(c, cx + 4, cy - 2, 3, 1, HAIR_D);
+  px(c, cx - 3, cy - 2, 2, 1, HAIR_D); px(c, cx - 1, cy - 1, 2, 1, HAIR_D);
+  px(c, cx + 7, cy + 2, 1, 2, SKIN_D); px(c, cx + 2, cy + 5, 3, 1, '#8a4a3a'); px(c, cx + 6, cy + 4, 2, 1, '#f0a090');
+  if (!T.helm) { // tóc nâu rối
+    px(c, cx - 9, cy - 10, 18, 5, HAIR); px(c, cx - 10, cy - 8, 3, 8, HAIR);
+    px(c, cx - 8, cy - 12, 3, 2, HAIR); px(c, cx - 4, cy - 13, 4, 3, HAIR); px(c, cx + 1, cy - 12, 3, 2, HAIR); px(c, cx + 5, cy - 11, 3, 2, HAIR); px(c, cx + 8, cy - 9, 2, 3, HAIR);
+    px(c, cx + 1, cy - 5, 7, 2, HAIR); px(c, cx + 6, cy - 3, 3, 1, HAIR); px(c, cx - 2, cy - 5, 3, 1, HAIR);
+    px(c, cx - 4, cy - 11, 6, 1, HAIR_HI); px(c, cx + 2, cy - 9, 4, 1, HAIR_HI);
+    return;
+  }
+  // mũ giáp để lộ mặt
+  const h = T.helm, hi = shade(h, .35), hd = shade(h, -.35);
+  px(c, cx - 10, cy - 12, 20, 8, h); px(c, cx - 9, cy - 13, 18, 1, h); px(c, cx - 11, cy - 5, 5, 11, h);
+  px(c, cx - 9, cy - 5, 19, 2, hd); px(c, cx - 6, cy - 11, 9, 1, hi); px(c, cx - 7, cy - 12, 2, 6, hi);
+  if (T.visor) { px(c, cx + 2, cy - 9, 8, 3, hd); px(c, cx + 3, cy - 8, 6, 1, hi); }
+  if (T.trim) px(c, cx - 9, cy - 5, 19, 1, T.trim);
+  if (T.plume) { const sw = Math.sin(t * 6) * 1.5; seg(c, cx - 1, cy - 13, cx - 6, cy - 18 + sw, 3, T.plume); seg(c, cx - 6, cy - 18 + sw, cx - 11, cy - 16 + sw, 2, T.plume); seg(c, cx - 1, cy - 14, cx - 5, cy - 18 + sw, 1, shade(T.plume, .35)); }
+  if (T.dragon) { px(c, cx + 6, cy - 14, 3, 3, hi); px(c, cx + 8, cy - 16, 2, 3, hi); px(c, cx - 4, cy - 15, 3, 3, h); px(c, cx + 1, cy - 16, 3, 4, h); px(c, cx + 5, cy - 11, 5, 2, T.trim); }
+  if (T.crystal) { px(c, cx - 6, cy - 16, 2, 4, T.crystal); px(c, cx - 2, cy - 19, 3, 7, T.crystal); px(c, cx + 3, cy - 17, 2, 5, T.crystal); px(c, cx - 1, cy - 18, 1, 4, '#ffffff'); }
+  if (T.spikes) { px(c, cx - 3, cy - 15, 2, 3, hd); }
+}
+
+// ===== Hiệp sĩ chibi (buffer 96x96, quay phải) =====
+const [hb, hx] = mk(96, 96);
 function drawHero(P, T, t, flash) {
-  hx.clearRect(0, 0, 64, 64);
-  const hip = [32 + P.dx * .3, 40 - P.bob], [sx, sy] = dir(Math.PI - P.lean), sh = [hip[0] + sx * 13, hip[1] + sy * 13];
-  // chân sau, tay sau (+ khiên)
-  limb(hx, hip[0] - 1, hip[1], P.tB, 8, P.sB, 8, 4, 4, shade(T.pants, -.25), shade(T.boots, -.2));
-  const [, , bfx, bfy] = limb(hx, sh[0] - 2, sh[1] + 1, P.uB, 7, P.lB, 6, 3, 3, shade(T.armor, -.3), shade(T.glove, -.2));
-  if (T.shield) { px(hx, bfx - 3, bfy - 5, 7, 9, T.shieldRim); px(hx, bfx - 2, bfy - 4, 5, 7, T.shield); px(hx, bfx, bfy - 2, 1, 3, T.shieldRim); }
-  // thân + thắt lưng
-  seg(hx, hip[0], hip[1] - 1, sh[0], sh[1] + 2, 9, T.armor); seg(hx, hip[0] + 2, hip[1] - 2, sh[0] + 2, sh[1] + 3, 2, T.armorHi);
-  seg(hx, hip[0] - 4, hip[1], hip[0] + 4, hip[1], 2, '#3a2414'); px(hx, hip[0] - 1, hip[1] - 1, 2, 2, '#ffd24a');
+  hx.clearRect(0, 0, 96, 96);
+  const hip = [48 + P.dx * .3, 66 - P.bob], up = dir(Math.PI - P.lean), sh = [hip[0] + up[0] * 12, hip[1] + up[1] * 12];
+  // chân sau
+  const [, , bkx, bky] = limb(hx, hip[0] - 2, hip[1], P.tB, 7, P.sB, 7, 5, 5, shade(T.pants, -.25), shade(T.boots, -.25)); px(hx, bkx - 2, bky - 1, 6, 3, shade(T.boots, -.3));
+  // tay sau
+  const [, , bfx, bfy] = limb(hx, sh[0] - 4, sh[1] + 1, P.uB, 6, P.lB, 6, 4, 4, shade(T.sleeve, -.3), shade(T.glove, -.25)); px(hx, bfx - 2, bfy - 2, 4, 4, shade(T.glove, -.2));
+  // thân
+  seg(hx, hip[0], hip[1] - 1, sh[0], sh[1] + 3, 13, T.body); seg(hx, hip[0] + 3, hip[1] - 2, sh[0] + 3, sh[1] + 4, 2, T.bodyHi);
+  if (T.skirt) { px(hx, hip[0] - 6, hip[1], 13, 4, T.skirt); px(hx, hip[0] - 6, hip[1] + 3, 3, 2, T.skirt); px(hx, hip[0] + 1, hip[1] + 3, 4, 2, T.skirt); px(hx, hip[0] - 6, hip[1], 13, 1, shade(T.skirt, .2)); }
+  px(hx, hip[0] - 7, hip[1] - 3, 14, 3, T.belt); px(hx, hip[0] - 1, hip[1] - 3, 4, 3, '#e8c040'); px(hx, hip[0], hip[1] - 2, 2, 1, T.belt);
+  const mid = [lerp(hip[0], sh[0], .55), lerp(hip[1], sh[1], .55)];
+  if (T.deco === 'patch') { px(hx, sh[0] - 5, sh[1] + 2, 4, 4, '#4a7ab8'); px(hx, sh[0] + 1, sh[1] + 1, 4, 2, '#e8dcc0'); px(hx, mid[0] + 2, mid[1], 1, 4, '#5a3a1e'); }
+  if (T.gem) { px(hx, mid[0] - 1, mid[1] - 2, 3, 3, T.gem); px(hx, mid[0], mid[1] - 2, 1, 1, '#ffffff'); }
+  if (T.trim) { px(hx, mid[0] - 5, mid[1] + 3, 11, 1, T.trim); seg(hx, sh[0], sh[1] + 3, hip[0], hip[1] - 3, 1, T.trim); }
+  if (T.crystal) { px(hx, mid[0] - 2, mid[1] - 1, 4, 4, T.crystal); px(hx, mid[0] - 1, mid[1] - 1, 1, 2, '#ffffff'); }
+  if (T.dragon) { px(hx, mid[0] - 2, mid[1] - 2, 5, 4, T.trim); px(hx, mid[0] - 1, mid[1] - 1, 3, 2, '#fff2a0'); }
+  // vai giáp sau
+  if (T.pad) { px(hx, sh[0] - 9, sh[1] - 1, 6, 6, shade(T.pad, -.25)); }
   // chân trước
-  const [, , ffx, ffy] = limb(hx, hip[0] + 1, hip[1], P.tF, 8, P.sF, 8, 4, 4, T.pants, T.boots); px(hx, ffx - 1, ffy - 1, 4, 2, T.boots);
+  const [, , ffx, ffy] = limb(hx, hip[0] + 2, hip[1], P.tF, 7, P.sF, 7, 5, 5, T.pants, T.boots); px(hx, ffx - 2, ffy - 1, 7, 3, T.boots); px(hx, ffx - 2, ffy - 1, 7, 1, shade(T.boots, .25));
   // đầu
-  const hc = [sh[0] + sx * 6, sh[1] + sy * 6];
-  px(hx, hc[0] - 4, hc[1] - 4, 8, 8, SKIN); px(hx, hc[0] - 4, hc[1] + 3, 1, 1, 'rgba(0,0,0,0)');
-  px(hx, hc[0] - 4, hc[1] - 5, 8, 3, T.hair); px(hx, hc[0] - 5, hc[1] - 3, 2, 4, T.hair);
-  px(hx, hc[0] + 2, hc[1] - 1, 1, 2, EYE); px(hx, hc[0] + 3, hc[1] + 2, 1, 1, SKIN_D);
-  if (T.helm) { px(hx, hc[0] - 5, hc[1] - 6, 10, 5, T.helm); px(hx, hc[0] - 5, hc[1] - 2, 3, 5, T.helm); px(hx, hc[0] - 1, hc[1] - 6, 6, 1, shade(T.helm, .35)); if (T.plume) { seg(hx, hc[0] - 1, hc[1] - 7, hc[0] - 5, hc[1] - 10 + Math.sin(t * 6), 2, T.plume); } }
-  // tay trước + vũ khí (vũ khí nằm trong bàn tay, đi theo cẳng tay)
-  const [, , hfx, hfy] = limb(hx, sh[0] + 1, sh[1] + 1, P.uF, 7, P.lF, 6, 3, 3, T.armor, T.glove, T.armorHi);
-  const [wx, wy] = dir(P.wA), bl = 16;
-  seg(hx, hfx - wx * 3, hfy - wy * 3, hfx, hfy, 2, T.hilt);
-  seg(hx, hfx - wy * 2.5, hfy + wx * 2.5, hfx + wy * 2.5, hfy - wx * 2.5, 2, T.guard);
-  seg(hx, hfx + wx * 1.5, hfy + wy * 1.5, hfx + wx * bl, hfy + wy * bl, 2, T.blade); seg(hx, hfx + wx * 2, hfy + wy * 2, hfx + wx * (bl - 1), hfy + wy * (bl - 1), 1, T.bladeHi);
-  px(hx, hfx - 1, hfy - 1, 2, 2, SKIN);
-  outline(hx, 64, 64, [26, 16, 32]);
-  if (flash) whiten(hx, 64, 64, flash);
-  return { buf: hb, footY: 56, wTip: [hfx + wx * bl, hfy + wy * bl], palm: [bfx, bfy] };
+  drawHead(hx, sh[0] + up[0] * 10, sh[1] + up[1] * 10, T, t);
+  // vai giáp trước
+  if (T.pad) { px(hx, sh[0] - 1, sh[1] - 1, 8, 6, T.pad); px(hx, sh[0], sh[1] - 1, 6, 1, shade(T.pad, .4)); if (T.spikes) { px(hx, sh[0] + 6, sh[1] - 3, 2, 3, T.pad); px(hx, sh[0] + 2, sh[1] - 4, 2, 3, T.pad); } if (T.crystal) px(hx, sh[0] + 3, sh[1] - 4, 2, 4, T.crystal); }
+  // tay trước cầm kiếm: kiếm nằm trong nắm tay, xoay theo cẳng tay
+  const [, , hfx, hfy] = limb(hx, sh[0] + 2, sh[1] + 2, P.uF, 6, P.lF, 6, 5, 5, T.sleeve, T.glove, shade(T.sleeve, .25));
+  const [wx, wy] = dir(P.wA), bl = 21;
+  seg(hx, hfx - wx * 4, hfy - wy * 4, hfx, hfy, 2, '#5a3a1e'); px(hx, hfx - wx * 5 - 1, hfy - wy * 5 - 1, 3, 3, '#c9a040');
+  seg(hx, hfx - wy * 3.5, hfy + wx * 3.5, hfx + wy * 3.5, hfy - wx * 3.5, 2, '#9aa0a8');
+  seg(hx, hfx + wx * 2, hfy + wy * 2, hfx + wx * bl, hfy + wy * bl, 3, '#c8d0d8'); seg(hx, hfx + wx * 2.5, hfy + wy * 2.5, hfx + wx * (bl - 1), hfy + wy * (bl - 1), 1, '#ffffff');
+  px(hx, hfx - 2, hfy - 2, 5, 5, T.glove); px(hx, hfx - 1, hfy - 2, 3, 1, shade(T.glove, .3));
+  outline(hx, 96, 96, [26, 16, 32]);
+  if (flash) whiten(hx, 96, 96, flash);
+  return { buf: hb, footY: 81, palm: [bfx, bfy] };
 }
-// ===== Vẽ quái Oni (80x80, quay phải rồi lật khi đặt lên sân) =====
-const [mb, mx] = mk(80, 80);
-const MP = { skin: '#c8402c', skinD: '#8a2418', armor: '#3a3440', armorHi: '#6a6070', gold: '#d8a020', horn: '#f0e6d0', club: '#6a4424', clubD: '#4a2c14', spike: '#b8b8c0', pants: '#2a2430', boots: '#1e1a22' };
+
+// ===== Quỷ Oni Samurai (buffer 112x112, quay phải) =====
+const [mb, mx] = mk(112, 112);
+const OP = { skin: '#c03a2a', skinD: '#8a2418', armor: '#2a2428', armorHi: '#4a4048', gold: '#d8a83a', rope: '#d8c08a', cord: '#b8282a', iron: '#4a4a52', ironHi: '#7a7a84', stud: '#a8a8b2', pants: '#3a2a34', boots: '#2a1e22', white: '#f0e8dc' };
 function drawMon(P, t, flash) {
-  mx.clearRect(0, 0, 80, 80);
-  const hip = [40 + P.dx * .3, 50 - P.bob], [sx, sy] = dir(Math.PI - P.lean), sh = [hip[0] + sx * 17, hip[1] + sy * 17];
-  limb(mx, hip[0] - 2, hip[1], P.tB, 10, P.sB, 10, 6, 6, shade(MP.pants, -.2), MP.boots);
-  const [, , bfx, bfy] = limb(mx, sh[0] - 4, sh[1] + 2, P.uB, 9, P.lB, 8, 5, 5, MP.skinD, MP.skinD);
-  seg(mx, hip[0], hip[1] - 2, sh[0], sh[1] + 3, 15, MP.armor); seg(mx, hip[0] + 3, hip[1] - 4, sh[0] + 3, sh[1] + 4, 3, MP.armorHi);
-  seg(mx, hip[0] - 7, hip[1] - 1, hip[0] + 7, hip[1] - 1, 3, MP.gold); px(mx, sh[0] - 7, sh[1] + 1, 6, 4, MP.gold); px(mx, sh[0] + 2, sh[1] + 1, 6, 4, MP.gold);
-  const [, , ffx, ffy] = limb(mx, hip[0] + 2, hip[1], P.tF, 10, P.sF, 10, 6, 6, MP.pants, MP.boots); px(mx, ffx - 2, ffy - 1, 6, 3, MP.boots);
-  const hc = [sh[0] + sx * 7, sh[1] + sy * 7];
-  px(mx, hc[0] - 5, hc[1] - 5, 11, 11, MP.skin); px(mx, hc[0] - 5, hc[1] + 3, 11, 3, MP.skinD);
-  px(mx, hc[0] + 2, hc[1] - 2, 3, 2, '#ffe14a'); px(mx, hc[0] + 3, hc[1] - 2, 1, 2, EYE); px(mx, hc[0] + 1, hc[1] + 3, 4, 1, '#f0e6d0');
-  seg(mx, hc[0] - 3, hc[1] - 5, hc[0] - 6, hc[1] - 11, 2, MP.horn); seg(mx, hc[0] + 3, hc[1] - 5, hc[0] + 5, hc[1] - 11, 2, MP.horn);
-  px(mx, hc[0] - 6, hc[1] - 6, 13, 2, MP.gold);
-  const [, , hfx, hfy] = limb(mx, sh[0] + 3, sh[1] + 2, P.uF, 9, P.lF, 8, 5, 5, MP.skin, MP.skin);
-  const [wx, wy] = dir(P.wA), cl = 22;
-  seg(mx, hfx - wx * 3, hfy - wy * 3, hfx + wx * cl * .5, hfy + wy * cl * .5, 3, MP.clubD); seg(mx, hfx + wx * cl * .45, hfy + wy * cl * .45, hfx + wx * cl, hfy + wy * cl, 6, MP.club);
-  for (let k = .55; k <= 1; k += .15) { const cx = hfx + wx * cl * k, cy = hfy + wy * cl * k; px(mx, cx - wy * 4, cy + wx * 4, 2, 2, MP.spike); px(mx, cx + wy * 4, cy - wx * 4, 2, 2, MP.spike); }
-  px(mx, hfx - 2, hfy - 2, 4, 4, MP.skin);
-  outline(mx, 80, 80, [26, 10, 16]);
-  if (flash) whiten(mx, 80, 80, flash);
-  return { buf: mb, footY: 70, wTip: [hfx + wx * cl, hfy + wy * cl], palm: [bfx, bfy] };
+  mx.clearRect(0, 0, 112, 112);
+  const hip = [56 + P.dx * .3, 74 - P.bob], up = dir(Math.PI - P.lean), sh = [hip[0] + up[0] * 17, hip[1] + up[1] * 17];
+  const [, , bkx, bky] = limb(mx, hip[0] - 3, hip[1], P.tB, 9, P.sB, 9, 8, 6, shade(OP.pants, -.2), OP.boots); px(mx, bkx - 3, bky - 1, 8, 3, OP.boots);
+  const [, , bfx, bfy] = limb(mx, sh[0] - 6, sh[1] + 2, P.uB, 9, P.lB, 8, 6, 6, OP.skinD, OP.armor); px(mx, bfx - 3, bfy - 3, 6, 6, OP.skinD);
+  px(mx, sh[0] - 13, sh[1] - 1, 9, 11, shade(OP.armor, -.2)); px(mx, sh[0] - 13, sh[1] + 9, 9, 1, OP.gold);
+  // thân giáp lá đen, viền vàng
+  seg(mx, hip[0], hip[1] - 2, sh[0], sh[1] + 4, 19, OP.armor); seg(mx, hip[0] + 4, hip[1] - 4, sh[0] + 4, sh[1] + 5, 3, OP.armorHi);
+  for (let k = 1; k <= 4; k++) { const q = [lerp(hip[0], sh[0], k / 5), lerp(hip[1], sh[1], k / 5)]; seg(mx, q[0] - 8, q[1], q[0] + 8, q[1], 1, OP.gold); px(mx, q[0] - 1, q[1] + 1, 2, 1, OP.cord); }
+  px(mx, hip[0] - 9, hip[1] - 3, 19, 4, OP.rope); px(mx, hip[0] + 4, hip[1] - 4, 4, 6, OP.rope); px(mx, hip[0] + 5, hip[1] + 2, 2, 5, OP.rope);
+  px(mx, hip[0] - 9, hip[1] + 1, 19, 6, OP.armor); for (let i = 0; i < 4; i++) px(mx, hip[0] - 8 + i * 5, hip[1] + 6, 4, 1, OP.gold);
+  const [, , ffx, ffy] = limb(mx, hip[0] + 3, hip[1], P.tF, 9, P.sF, 9, 8, 6, OP.pants, OP.armor); px(mx, ffx - 3, ffy - 1, 9, 3, OP.boots); px(mx, ffx - 3, ffy - 4, 7, 1, OP.gold);
+  // đầu: mặt quỷ đỏ, ria trắng, nanh; mũ kabuto đen, sừng trăng lưỡi liềm vàng
+  const hc = [R(sh[0] + up[0] * 8), R(sh[1] + up[1] * 8)];
+  px(mx, hc[0] - 6, hc[1] - 5, 14, 12, OP.skin); px(mx, hc[0] - 6, hc[1] + 4, 14, 3, OP.skinD);
+  px(mx, hc[0] + 2, hc[1] - 2, 3, 2, '#ffe14a'); px(mx, hc[0] + 4, hc[1] - 2, 1, 2, '#1a0a08'); px(mx, hc[0] + 1, hc[1] - 4, 5, 1, '#1a0a08');
+  px(mx, hc[0] + 2, hc[1] + 2, 6, 2, OP.white); px(mx, hc[0] + 5, hc[1] + 4, 4, 2, OP.white); px(mx, hc[0] + 3, hc[1] + 4, 1, 2, OP.white); px(mx, hc[0] + 6, hc[1] + 1, 2, 1, '#e8b0a0');
+  px(mx, hc[0] - 9, hc[1] - 11, 18, 7, OP.armor); px(mx, hc[0] - 8, hc[1] - 12, 16, 1, OP.armor); px(mx, hc[0] - 10, hc[1] - 4, 6, 10, OP.armor); px(mx, hc[0] - 10, hc[1] + 5, 6, 1, OP.gold);
+  px(mx, hc[0] - 8, hc[1] - 5, 17, 2, OP.gold); px(mx, hc[0] - 5, hc[1] - 10, 7, 1, OP.armorHi); px(mx, hc[0], hc[1] - 13, 3, 2, OP.gold);
+  seg(mx, hc[0] + 1, hc[1] - 12, hc[0] - 5, hc[1] - 17, 2, OP.gold); seg(mx, hc[0] - 5, hc[1] - 17, hc[0] - 7, hc[1] - 21, 2, OP.gold);
+  seg(mx, hc[0] + 2, hc[1] - 12, hc[0] + 8, hc[1] - 17, 2, OP.gold); seg(mx, hc[0] + 8, hc[1] - 17, hc[0] + 9, hc[1] - 21, 2, OP.gold);
+  // vai giáp trước (sode)
+  px(mx, sh[0] - 2, sh[1] - 1, 11, 11, OP.armor); for (let i = 0; i < 3; i++) px(mx, sh[0] - 2, sh[1] + 2 + i * 3, 11, 1, OP.gold);
+  // tay trước + chùy gai kanabo
+  const [, , hfx, hfy] = limb(mx, sh[0] + 4, sh[1] + 2, P.uF, 9, P.lF, 8, 6, 6, OP.skin, OP.armor, shade(OP.skin, .25));
+  const [wx, wy] = dir(P.wA), cl = 32;
+  seg(mx, hfx - wx * 5, hfy - wy * 5, hfx + wx * cl * .45, hfy + wy * cl * .45, 3, OP.iron); px(mx, hfx - wx * 6 - 2, hfy - wy * 6 - 2, 4, 4, OP.ironHi);
+  seg(mx, hfx + wx * cl * .4, hfy + wy * cl * .4, hfx + wx * cl, hfy + wy * cl, 7, OP.iron); seg(mx, hfx + wx * cl * .42 + wy, hfy + wy * cl * .42 - wx, hfx + wx * (cl - 1) + wy, hfy + wy * (cl - 1) - wx, 1, OP.ironHi);
+  for (let k = .5; k <= 1.001; k += .1) { const cx = hfx + wx * cl * k, cy = hfy + wy * cl * k; px(mx, cx - wy * 5 - 1, cy + wx * 5 - 1, 2, 2, OP.stud); px(mx, cx + wy * 5 - 1, cy - wx * 5 - 1, 2, 2, OP.stud); }
+  px(mx, hfx - 3, hfy - 3, 6, 6, OP.skin); px(mx, hfx - 3, hfy + 2, 6, 1, OP.gold);
+  outline(mx, 112, 112, [20, 8, 12]);
+  if (flash) whiten(mx, 112, 112, flash);
+  return { buf: mb, footY: 93, palm: [bfx, bfy] };
 }
-function shade(hex, k) { const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255; const f = (v) => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k); return `rgb(${f(r)},${f(g)},${f(b)})`; }
 
 // ===== Sân đấu pixel =====
 const [bg, bx] = mk(W, H);
 (function drawBg() {
-  const sky = ['#2a1a4a', '#3a2260', '#4e2c72', '#6a3a80', '#8a4a86', '#b0627e'];
-  sky.forEach((c, i) => px(bx, 0, i * 10, W, 10, c));
-  for (let i = 0; i < 24; i++) px(bx, (i * 37) % W, (i * 13) % 40, 1, 1, '#fff2c0');
-  bx.fillStyle = '#2a2040'; for (let x = 0; x < W; x++) { const h = 18 + Math.round(Math.sin(x * .08) * 6 + Math.sin(x * .21) * 3); bx.fillRect(x, 74 - h, 1, h); }
-  bx.fillStyle = '#3a2c50'; for (let x = 0; x < W; x++) { const h = 10 + Math.round(Math.sin(x * .13 + 1) * 4); bx.fillRect(x, 80 - h, 1, h); }
-  px(bx, 0, 80, W, 40, '#5a4630');
-  for (let y = 80; y < H; y += 6) for (let x = (y / 6 % 2) * 6; x < W; x += 12) { px(bx, x, y, 11, 5, '#6e5638'); px(bx, x, y, 11, 1, '#8a6c46'); }
-  px(bx, 0, 80, W, 2, '#2a1e14');
-  [[20, 64], [140, 64]].forEach(([x, y]) => { px(bx, x, y, 3, 18, '#4a3420'); px(bx, x - 2, y - 4, 7, 4, '#ff9a2a'); px(bx, x - 1, y - 6, 5, 2, '#ffe14a'); });
+  ['#2a1a4a', '#33205a', '#3e2668', '#4e2c72', '#62367c', '#7a4284', '#94507f', '#b0627a'].forEach((c, i) => px(bx, 0, i * 11, W, 11, c));
+  for (let i = 0; i < 30; i++) px(bx, (i * 37) % W, (i * 13) % 52, 1, 1, '#fff2c0');
+  px(bx, 150, 14, 9, 9, '#fff2c0'); px(bx, 149, 15, 11, 7, '#fff2c0'); px(bx, 153, 16, 3, 2, '#e8dcb0');
+  bx.fillStyle = '#2a2040'; for (let x = 0; x < W; x++) { const h = 22 + R(Math.sin(x * .07) * 7 + Math.sin(x * .19) * 3); bx.fillRect(x, 92 - h, 1, h); }
+  bx.fillStyle = '#3a2c50'; for (let x = 0; x < W; x++) { const h = 12 + R(Math.sin(x * .12 + 1) * 5); bx.fillRect(x, 98 - h, 1, h); }
+  px(bx, 0, 98, W, 46, '#5a4630');
+  for (let y = 98; y < H; y += 7) for (let x = (y / 7 % 2) * 7; x < W; x += 14) { px(bx, x, y, 13, 6, '#6e5638'); px(bx, x, y, 13, 1, '#8a6c46'); }
+  px(bx, 0, 98, W, 2, '#2a1e14');
+  [[18, 78], [172, 78]].forEach(([x, y]) => { px(bx, x, y, 4, 22, '#4a3420'); px(bx, x - 3, y - 5, 10, 5, '#ff9a2a'); px(bx, x - 1, y - 8, 6, 3, '#ffe14a'); });
 })();
 
 // ===== Bộ điều khiển trận =====
 const F = {
-  hero: { x: 44, home: 44, pose: 'idle', from: 'idle', k: 1, dur: 1, walk: 0, flash: 0, side: 1 },
-  mon:  { x: 118, home: 118, pose: 'idle', from: 'idle', k: 1, dur: 1, walk: 0, flash: 0, side: -1 },
+  hero: { x: 56, home: 56, pose: 'idle', from: 'idle', k: 1, dur: 1, walk: 0, flash: 0, side: 1 },
+  mon:  { x: 140, home: 140, pose: 'idle', from: 'idle', k: 1, dur: 1, walk: 0, flash: 0, side: -1 },
 };
 let tier = 0, shake = 0, fx = [], queue = [], auto = true, last = performance.now(), T0 = last;
-function setPose(f, name, dur) { const P = curPose(f); f.from = P; f.pose = name; f.k = 0; f.dur = dur; }
 function curPose(f) { const lib = f === F.hero ? HERO_POSE : MON_POSE, A = typeof f.from === 'string' ? lib[f.from] : f.from; return blend(A, lib[f.pose], ease(Math.min(1, f.k))); }
+function setPose(f, name, dur) { f.from = curPose(f); f.pose = name; f.k = 0; f.dur = dur; }
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 async function moveTo(f, x, ms) { const x0 = f.x, t0 = performance.now(); f.moving = true; while (true) { const k = Math.min(1, (performance.now() - t0) / ms); f.x = lerp(x0, x, ease(k)); if (k >= 1) break; await wait(16); } f.moving = false; }
 async function attack(att, def, skill) {
-  if (skill) { // ra chưởng tại chỗ: vươn tay đẩy quả cầu năng lượng
-    setPose(att, 'palm', 220); await wait(200);
-    const P = att.lastPalm, c = att === F.hero ? '#5ad8ff' : '#ff6a3a';
-    fx.push({ kind: 'ball', x: P[0], y: P[1], tx: def.x, ty: GROUND - 22, c, t: 0, att, def });
-    await wait(520); setPose(att, 'idle', 300); return;
-  }
-  const near = def.x - att.side * 30; await moveTo(att, near, 420);
+  if (skill) { setPose(att, 'palm', 220); await wait(200); const c = att === F.hero ? '#5ad8ff' : '#ff6a3a';
+    fx.push({ kind: 'ball', x: att.lastPalm[0], y: att.lastPalm[1], tx: def.x, ty: GROUND - 30, c, t: 0, att, def }); await wait(520); setPose(att, 'idle', 300); return; }
+  await moveTo(att, def.x - att.side * (att === F.mon ? 44 : 40), 420);
   setPose(att, 'wind', 240); await wait(260);
   setPose(att, 'strike', 110); await wait(110); hit(def, att);
   await wait(160); setPose(att, 'idle', 280); await moveTo(att, att.home, 420);
 }
 function hit(def, att) { def.flash = 1; shake = 3; setPose(def, 'hurt', 90); setTimeout(() => setPose(def, 'idle', 320), 200);
-  for (let i = 0; i < 10; i++) fx.push({ kind: 'spark', x: def.x - att.side * 4, y: GROUND - 22 - Math.random() * 12, vx: (Math.random() - .5) * 2 + att.side * 1.2, vy: -Math.random() * 1.8, t: 0, c: i % 2 ? '#fff2a0' : '#ffb02e' }); }
+  for (let i = 0; i < 12; i++) fx.push({ kind: 'spark', x: def.x - att.side * 6, y: GROUND - 30 - Math.random() * 16, vx: (Math.random() - .5) * 2 + att.side * 1.3, vy: -Math.random() * 2, t: 0, c: i % 2 ? '#fff2a0' : '#ffb02e' }); }
 async function run(job) { queue.push(job); if (queue.busy) return; queue.busy = true; while (queue.length) await queue.shift()(); queue.busy = false; }
 document.getElementById('bAtk').onclick = () => run(() => attack(F.hero, F.mon));
 document.getElementById('bSkill').onclick = () => run(() => attack(F.hero, F.mon, true));
 document.getElementById('bMon').onclick = () => run(() => attack(F.mon, F.hero));
 document.getElementById('bGear').onclick = () => { tier = (tier + 1) % TIERS.length; showTier(); };
 document.getElementById('bAuto').onclick = (e) => { auto = !auto; e.target.textContent = '▶ Tự động đánh: ' + (auto ? 'BẬT' : 'TẮT'); };
-function showTier() { document.getElementById('tier').textContent = 'Bộ đồ: ' + TIERS[tier].n; }
+function showTier() { document.getElementById('tier').textContent = 'Bộ giáp ' + TIERS[tier].n + ' (bấm Đổi bộ giáp để xem 9 cấp)'; }
 showTier();
-let autoN = 0; setInterval(() => { if (!auto || queue.busy) return; const n = autoN++ % 4; run(() => n === 2 ? attack(F.hero, F.mon, true) : n === 3 ? attack(F.mon, F.mon === F.mon ? F.hero : F.hero, true) : n === 0 ? attack(F.hero, F.mon) : attack(F.mon, F.hero)); }, 400);
+let autoN = 0; setInterval(() => { if (!auto || queue.busy) return; const n = autoN++ % 5; run(() => n === 2 ? attack(F.hero, F.mon, true) : n === 4 ? attack(F.mon, F.hero, true) : n % 2 === 0 ? attack(F.hero, F.mon) : attack(F.mon, F.hero)); if (n === 4) { tier = (tier + 1) % TIERS.length; showTier(); } }, 400);
 
 function frame(now) {
   const dt = Math.min(50, now - last); last = now; const t = (now - T0) / 1000;
   for (const f of [F.hero, F.mon]) { f.k += dt / f.dur; f.flash = Math.max(0, f.flash - dt / 140); if (f.moving) f.walk += dt * .016; else f.walk = 0; }
   shake = Math.max(0, shake - dt / 60);
-  X.save(); X.clearRect(0, 0, W, H); if (shake > .3) X.translate(Math.round((Math.random() - .5) * shake), 0);
+  X.save(); X.clearRect(0, 0, W, H); if (shake > .3) X.translate(R((Math.random() - .5) * shake), 0);
   X.drawImage(bg, 0, 0);
-  // bóng đổ
-  for (const f of [F.hero, F.mon]) { X.fillStyle = 'rgba(0,0,0,.35)'; X.fillRect(Math.round(f.x - (f === F.mon ? 11 : 8)), GROUND - 1, f === F.mon ? 22 : 16, 2); }
-  // nhân vật
-  let P = curPose(F.hero); if (F.hero.moving) P = walkify(P, F.hero.walk, 1); else P = Object.assign({}, P, { bob: P.bob + Math.round(Math.sin(t * 3) * .6) });
-  const h = drawHero(P, TIERS[tier], t, F.hero.flash), hxp = Math.round(F.hero.x - 32), hyp = GROUND - h.footY;
-  if (TIERS[tier].glow) { X.globalAlpha = .35 + .2 * Math.sin(t * 4); X.fillStyle = TIERS[tier].glow; for (let i = 0; i < 6; i++) { const a = t * 1.5 + i; X.fillRect(Math.round(F.hero.x + Math.cos(a) * 10), Math.round(GROUND - 20 + Math.sin(a * 1.3) * 14), 1, 1); } X.globalAlpha = 1; }
+  X.fillStyle = 'rgba(0,0,0,.35)'; X.fillRect(R(F.hero.x - 10), GROUND - 1, 20, 2); X.fillRect(R(F.mon.x - 15), GROUND - 1, 30, 3);
+  const T = TIERS[tier];
+  let P = curPose(F.hero); P = F.hero.moving ? walkify(P, F.hero.walk) : Object.assign({}, P, { bob: P.bob + R(Math.sin(t * 3) * .6) });
+  const h = drawHero(P, T, t, F.hero.flash), hxp = R(F.hero.x - 48), hyp = GROUND - h.footY;
+  if (T.glow) { X.fillStyle = T.glow; for (let i = 0; i < 8; i++) { const a = t * 1.5 + i * .8; if (Math.sin(t * 5 + i) > 0) X.fillRect(R(F.hero.x + Math.cos(a) * 14), R(GROUND - 28 + Math.sin(a * 1.3) * 20), 1, 1); } }
   X.drawImage(h.buf, hxp, hyp); F.hero.lastPalm = [hxp + h.palm[0], hyp + h.palm[1]];
-  // quái (lật quay trái)
-  let Q = curPose(F.mon); if (F.mon.moving) Q = walkify(Q, F.mon.walk, 1); else Q = Object.assign({}, Q, { bob: Q.bob + Math.round(Math.sin(t * 2.4 + 1) * .7) });
-  const m = drawMon(Q, t, F.mon.flash), mxp = Math.round(F.mon.x), myp = GROUND - m.footY;
-  X.save(); X.translate(mxp, myp); X.scale(-1, 1); X.drawImage(m.buf, -40, 0); X.restore(); F.mon.lastPalm = [mxp - (m.palm[0] - 40), myp + m.palm[1]];
-  // hiệu ứng
+  let Q = curPose(F.mon); Q = F.mon.moving ? walkify(Q, F.mon.walk) : Object.assign({}, Q, { bob: Q.bob + R(Math.sin(t * 2.4 + 1) * .7) });
+  const m = drawMon(Q, t, F.mon.flash), mxp = R(F.mon.x), myp = GROUND - m.footY;
+  X.save(); X.translate(mxp, myp); X.scale(-1, 1); X.drawImage(m.buf, -56, 0); X.restore(); F.mon.lastPalm = [mxp - (m.palm[0] - 56), myp + m.palm[1]];
   fx = fx.filter(p => { p.t += dt;
-    if (p.kind === 'spark') { p.x += p.vx; p.y += p.vy; p.vy += .12; X.fillStyle = p.c; X.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); return p.t < 420; }
-    if (p.kind === 'ball') { const k = Math.min(1, p.t / 380), x = lerp(p.x, p.tx, k), y = lerp(p.y, p.ty, k) - Math.sin(k * Math.PI) * 4;
-      for (let i = 1; i <= 4; i++) { const xi = lerp(p.x, p.tx, Math.max(0, k - i * .06)); X.globalAlpha = .5 - i * .1; X.fillStyle = p.c; X.fillRect(Math.round(xi) - 2, Math.round(y) - 2, 4, 4); }
-      X.globalAlpha = 1; X.fillStyle = p.c; X.fillRect(Math.round(x) - 3, Math.round(y) - 2, 6, 4); X.fillRect(Math.round(x) - 2, Math.round(y) - 3, 4, 6); X.fillStyle = '#ffffff'; X.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2);
-      if (k >= 1 && !p.done) { p.done = true; hit(p.def, p.att); for (let i = 0; i < 8; i++) fx.push({ kind: 'spark', x: p.tx, y: p.ty, vx: (Math.random() - .5) * 3, vy: (Math.random() - .7) * 2.5, t: 0, c: p.c }); }
+    if (p.kind === 'spark') { p.x += p.vx; p.y += p.vy; p.vy += .12; X.fillStyle = p.c; X.fillRect(R(p.x), R(p.y), 1, 1); return p.t < 420; }
+    if (p.kind === 'ball') { const k = Math.min(1, p.t / 380), x = lerp(p.x, p.tx, k), y = lerp(p.y, p.ty, k) - Math.sin(k * Math.PI) * 5;
+      for (let i = 1; i <= 4; i++) { const xi = lerp(p.x, p.tx, Math.max(0, k - i * .06)); X.globalAlpha = .5 - i * .1; X.fillStyle = p.c; X.fillRect(R(xi) - 2, R(y) - 2, 5, 5); }
+      X.globalAlpha = 1; X.fillStyle = p.c; X.fillRect(R(x) - 4, R(y) - 3, 8, 6); X.fillRect(R(x) - 3, R(y) - 4, 6, 8); X.fillStyle = '#ffffff'; X.fillRect(R(x) - 1, R(y) - 1, 3, 3);
+      if (k >= 1 && !p.done) { p.done = true; hit(p.def, p.att); for (let i = 0; i < 10; i++) fx.push({ kind: 'spark', x: p.tx, y: p.ty, vx: (Math.random() - .5) * 3, vy: (Math.random() - .7) * 2.5, t: 0, c: p.c }); }
       return k < 1; }
     return false; });
   X.restore();
