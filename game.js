@@ -231,7 +231,7 @@ const anchorOf = (id) => ANCH[id] || { head: [0.3, 0.05, 0.85, 0.42], sho: [0.62
 const HAND = { def: { x: 0.84, y: 0.6 }, shield: { x: 0.36, y: 0.58 } };
 const WPN_SPR = { sword: 'vk-kiem', great: 'vk-dai-kiem', axe: 'vk-riu', mace: 'vk-chuy', hammer: 'vk-bua', spear: 'vk-thuong',
   halberd: 'vk-kich', scythe: 'vk-luoi-hai', trident: 'vk-dinh-ba', staff: 'vk-truong', dual: 'vk-loan-dao2' };
-const WPN_LEN = { sword: 0.62, great: 0.95, axe: 0.7, mace: 0.66, hammer: 0.78, spear: 1.05, halberd: 1.05, scythe: 1.0, trident: 1.0, staff: 0.95, dual: 0.62 };
+const WPN_LEN = { sword: 0.74, great: 0.95, axe: 0.7, mace: 0.66, hammer: 0.78, spear: 1.05, halberd: 1.05, scythe: 1.0, trident: 1.0, staff: 0.95, dual: 0.82 };
 const SHIELD_SPR = ['khien-1', 'khien-2', 'khien-3', 'khien-4', 'khien-5', 'khien-6', 'khien-7', 'khien-8'];
 const FX_SPR = { fire: 'fx-lua', ice: 'fx-bang', thunder: 'fx-set', poison: 'fx-doc', whirl: 'fx-gio', heal: 'fx-thanh-quang', leech: 'fx-bong-toi', guard: 'fx-bang', wave: 'fx-nuoc' };
 const ready = (id) => SPR[id] && SPR[id].complete && SPR[id].naturalWidth > 0;
