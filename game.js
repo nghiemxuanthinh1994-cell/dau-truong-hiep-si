@@ -596,8 +596,8 @@ function drawPaper(ctx, x, y, sc, L, facing, pose) {
     ctx.restore();
   }
   const arm = pose.arm != null ? pose.arm : 0.6;
-  const lean = arm < 0.6 ? (arm - 0.6) / 2.7 * 0.05 : (arm - 0.6) / 0.7 * 0.06; // nghiêng rất nhẹ, không đổ người về trước
-  const breathe = 1 + Math.sin(t * 2.4 + x) * 0.018, hop = pose.walk ? Math.abs(Math.sin(pose.walk)) * 6 * sc : 0;
+  const lean = (arm < 0.6 ? (arm - 0.6) / 2.7 * 0.12 : (arm - 0.6) / 0.7 * 0.09) + (pose.palm || 0) * 0.1 + (pose.walk ? Math.sin(pose.walk * 2) * 0.05 : 0); // ngả sau lấy đà, đổ tới khi bổ, lắc theo bước
+  const breathe = 1 + Math.sin(t * 2.4 + x) * 0.018 + (arm < 0.6 ? (0.6 - arm) / 2.7 * 0.04 : 0), hop = pose.walk ? Math.abs(Math.sin(pose.walk * 2)) * 7 * sc : 0;
   ctx.scale(facing, 1); ctx.translate(0, -hop); ctx.rotate(lean - dead * 1.35); ctx.translate(-dead * 18, 0);
   ctx.scale(1 + (breathe - 1) * -0.5, breathe); ctx.globalAlpha = 1 - dead * 0.35;
   if (!pose.still) ctx.transform(1, 0, Math.sin(t * 1.6 + x * 0.03) * 0.022, 1, 0, 0); // đung đưa cả khối, chân đứng yên, giữ nét
@@ -615,7 +615,7 @@ function drawPaper(ctx, x, y, sc, L, facing, pose) {
   if (L.wing && typeof drawWings === 'function' && dead < 1) drawWings(ctx, L.wing, ox + Wc * (LOPM.cx || 0.5), oy + Hc * (LOPM.figTop + 0.42 * (LOPM.feet - LOPM.figTop)), Hc, t, true); // cánh vẽ sau lưng, tâm cánh = giữa lưng
   if (glow && !B) { ctx.shadowColor = glow; ctx.shadowBlur = Math.min(10, 4 + (L.tier || 0) * 1.2); } // trong trận bỏ đổ bóng mờ cả thân (nặng GPU) cho mượt
   const armR = dead > 0 ? 0 : armRotOf(arm, pose.palm || 0), legR = dead > 0 ? 0 : legRotOf(pose.walk);
-  const RIG = [{ r: [0.0, 0.765, 0.49, 1.03], p: [0.40, 0.765], a: legR, back: true }, { r: [0.49, 0.765, 1.0, 1.03], p: [0.57, 0.765], a: -legR }, { r: [0.605, 0.355, 0.82, 0.765], p: [0.63, 0.405], a: armR }];
+  const RIG = []; // không cắt mảnh: cả khối chuyển động liền (xem lean/step ở trên)
   rigDraw(ctx, pc, 0, 0, PW, PH, ox - 4 / DPR, oy - 4 / DPR, PW / DPR, PH / DPR, ox, oy, Wc, Hc, RIG); ctx.shadowBlur = 0;
   { // ánh hào quang phủ lên giáp khi mặc đồ từ Sử Thi (tím) trở lên; đồ thấp hơn không phát sáng
     let top = -1; for (const v in P) if (P[v] && P[v].rar > top) top = P[v].rar;
@@ -635,13 +635,13 @@ function drawPaper(ctx, x, y, sc, L, facing, pose) {
     }
   }
   let hx = ox + Wc * LOPM.hand[0], hy = oy + Hc * LOPM.hand[1]; const sx = ox + Wc * LOPM.off[0], sy = oy + Hc * LOPM.off[1];
-  { const px = ox + Wc * 0.63, py = oy + Hc * 0.405, c = Math.cos(armR), s2 = Math.sin(armR), dx0 = hx - px, dy0 = hy - py; hx = px + dx0 * c - dy0 * s2; hy = py + dx0 * s2 + dy0 * c; } // bàn tay theo cánh tay
+  { const k = arm < 0.6 ? (0.6 - arm) / 2.7 : 0; hy -= Hc * 0.2 * k; hx += Wc * 0.02 * k; const f2 = arm > 0.6 ? (arm - 0.6) / 0.85 : 0; hx += Wc * 0.06 * f2; hy += Hc * 0.03 * f2; hx += Wc * 0.08 * (pose.palm || 0); } // tay nhấc lên khi lấy đà, vươn ra khi bổ / đẩy chưởng
   if (L.sh && ready(L.sh)) { const si = SPR[L.sh], shh = H * 0.44, sw = shh * si.naturalWidth / si.naturalHeight;
     if (L.sR >= 3) { ctx.shadowColor = RCOL[L.sR]; ctx.shadowBlur = 8 + L.sR * 2; }
     ctx.drawImage(si, sx - sw / 2 + H * 0.05, sy - shh * 0.48, sw, shh); ctx.shadowBlur = 0; }
   const wid2 = L.wk && wpnTierId(L.wk, L.wR);
   if (wid2 && ready(wid2)) { const wi = SPR[wid2], wl = H * (WPN_LEN[L.wk] || 0.7), ww = wl * wi.naturalWidth / wi.naturalHeight;
-    let ang = arm < 0.6 ? 0.25 + (arm - 0.6) / 2.7 * 2.3 : 0.25 + (arm - 0.6) / 0.7 * 1.45; if (pose.palm > 0) ang = ang * (1 - pose.palm) + 0.6 * pose.palm; // đẩy chưởng: kiếm chĩa ra trước
+    let ang = arm < 0.6 ? 0.25 + (arm - 0.6) / 2.7 * 0.6 : 0.25 + (arm - 0.6) / 0.7 * 1.45; // lấy đà: kiếm ngả ra sau qua đầu if (pose.palm > 0) ang = ang * (1 - pose.palm) + 0.6 * pose.palm; // đẩy chưởng: kiếm chĩa ra trước
     ctx.save(); ctx.translate(hx, hy); ctx.rotate(ang);
     ctx.shadowBlur = 0; // quầng sáng vũ khí vẽ trong drawWeaponFx (ôm đúng hình)
     drawWeaponFx(ctx, wi, ww, wl, L.wR, t, L.wk, L.wFire); ctx.restore(); }
@@ -794,12 +794,12 @@ function drawFighter(ctx, x, y, sc, L, facing, pose) {
   }
   // tư thế: nghiêng theo pha vung đòn, thở, ngã khi thua
   const arm = pose.arm != null ? pose.arm : 0.6;
-  const lean = arm < 0.6 ? (arm - 0.6) / 2.7 * 0.05 : (arm - 0.6) / 0.7 * 0.06; // nghiêng rất nhẹ, không đổ người về trước
-  const breathe = 1 + Math.sin(t * 2.4 + x) * 0.018;
-  const hop = pose.walk ? Math.abs(Math.sin(pose.walk)) * 6 * sc : 0;
+  const lean = (arm < 0.6 ? (arm - 0.6) / 2.7 * 0.16 : (arm - 0.6) / 0.7 * 0.13) + (pose.palm || 0) * 0.12 + (pose.walk ? Math.sin(pose.walk * 2) * 0.06 : 0); // quái: ngả hẳn ra sau lấy đà rồi đổ người bổ tới
+  const breathe = 1 + Math.sin(t * 2.4 + x) * 0.018 + (arm < 0.6 ? (0.6 - arm) / 2.7 * 0.05 : -Math.max(0, arm - 0.6) / 0.85 * 0.03);
+  const hop = pose.walk ? Math.abs(Math.sin(pose.walk * 2)) * 7 * sc : 0;
   ctx.scale(L.faceL ? -facing : facing, 1); // ảnh vẽ sẵn quay trái thì lật ngược để luôn nhìn về đối thủ
   ctx.translate(0, -hop);
-  ctx.rotate(lean - dead * 1.35);
+  ctx.rotate((L.faceL ? -lean : lean) - dead * 1.35); // ảnh gốc quay trái: chiều "tới trước" ngược lại
   ctx.translate(-dead * 18, 0);
   ctx.scale(1 + (breathe - 1) * -0.5, breathe);
   ctx.globalAlpha = 1 - dead * 0.35;
@@ -807,7 +807,7 @@ function drawFighter(ctx, x, y, sc, L, facing, pose) {
   if (glow && !B) { ctx.shadowColor = glow; ctx.shadowBlur = L.boss ? 12 : Math.min(10, 4 + (L.tier || 2) * 1.5); }
   const wid = useLayer ? bodyId : L.spr;
   const mFwd = L.faceL ? -1 : 1, mArm = arm < 0.6 ? (arm - 0.6) / 2.7 * -0.32 : (arm - 0.6) / 0.85 * 0.45, mLeg = legRotOf(pose.walk) * 0.6;
-  const MRIG = (L.monster && dead <= 0) ? [{ r: [-0.08, -0.08, 1.08, 0.56], p: [0.5, 0.6], a: mFwd * (mArm + (pose.palm || 0) * 0.22) }, { r: [-0.08, 0.74, 0.5, 1.08], p: [0.4, 0.74], a: mLeg, back: true }, { r: [0.5, 0.74, 1.08, 1.08], p: [0.6, 0.74], a: -mLeg }] : [];
+  const MRIG = []; // không cắt mảnh: quái chuyển động liền khối
   if (L.monster && (L.rank >= 1 || (L.pw || 0) >= 0.15) && dead < 1) monsterSilGlow(ctx, im, L, W, H, t, MRIG);
   rigDraw(ctx, im, 0, 0, im.naturalWidth, im.naturalHeight, -W / 2, -H, W, H, -W / 2, -H, W, H, MRIG);
   if (L.monster && (L.rank >= 1 || (L.pw || 0) >= 0.3) && dead < 1 && !(S && S.noFx)) monsterFxFront(ctx, L, W, H, sc, t);
