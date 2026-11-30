@@ -619,6 +619,19 @@ function drawPaper(ctx, x, y, sc, L, facing, pose) {
   if (glow && !B) { ctx.shadowColor = glow; ctx.shadowBlur = Math.min(10, 4 + (L.tier || 0) * 1.2); } // trong trận bỏ đổ bóng mờ cả thân (nặng GPU) cho mượt
   const armR = dead > 0 ? 0 : armRotOf(arm, pose.palm || 0), legR = dead > 0 ? 0 : legRotOf(pose.walk);
   const RIG = []; // không cắt mảnh: cả khối chuyển động liền (xem lean/step ở trên)
+  let hx = ox + Wc * LOPM.hand[0], hy = oy + Hc * LOPM.hand[1]; const sx = ox + Wc * LOPM.off[0], sy = oy + Hc * LOPM.off[1];
+  { const kw = Math.max(0, Math.min(1, (0.6 - arm) / 2.7)), kf = Math.max(0, Math.min(1, (arm - 0.6) / 0.85)); hy -= Hc * 0.2 * kw; hx -= Wc * 0.08 * kw; hx += Wc * 0.1 * kf; hy += Hc * 0.02 * kf; hx += Wc * 0.08 * (pose.palm || 0); } // tay nhấc lên khi lấy đà, vươn ra khi bổ / đẩy chưởng
+  const drawWpn = () => {
+    const wid2 = L.wk && wpnTierId(L.wk, L.wR);
+    if (wid2 && ready(wid2)) { const wi = SPR[wid2], wl = H * (WPN_LEN[L.wk] || 0.7), ww = wl * wi.naturalWidth / wi.naturalHeight;
+      let ang = arm < 0.6 ? 0.25 - Math.min(1, (0.6 - arm) / 2.7) * 1.35 : 0.25 + Math.min(1, (arm - 0.6) / 0.85) * 1.95; // lấy đà: kiếm ngả ra sau qua đỉnh đầu; chém: vòng cung qua trên đầu rồi bổ chéo xuống trước
+      if (pose.palm > 0) ang = ang * (1 - pose.palm) + 0.6 * pose.palm; // đẩy chưởng: kiếm chĩa ra trước
+      ctx.save(); ctx.translate(hx, hy); ctx.rotate(ang);
+      ctx.shadowBlur = 0; // quầng sáng vũ khí vẽ trong drawWeaponFx (ôm đúng hình)
+      drawWeaponFx(ctx, wi, ww, wl, L.wR, t, L.wk, L.wFire); ctx.restore(); }
+  };
+  const wBehind = arm < 0.6 && (0.6 - arm) / 2.7 > 0.3; // lấy đà: kiếm vác ra sau đầu → vẽ sau thân, không che mặt
+  if (wBehind) drawWpn();
   rigDraw(ctx, pc, 0, 0, PW, PH, ox - 4 / DPR, oy - 4 / DPR, PW / DPR, PH / DPR, ox, oy, Wc, Hc, RIG); ctx.shadowBlur = 0;
   { // ánh hào quang phủ lên giáp khi mặc đồ từ Sử Thi (tím) trở lên; đồ thấp hơn không phát sáng
     let top = -1; for (const v in P) if (P[v] && P[v].rar > top) top = P[v].rar;
@@ -637,17 +650,10 @@ function drawPaper(ctx, x, y, sc, L, facing, pose) {
       ctx.restore();
     }
   }
-  let hx = ox + Wc * LOPM.hand[0], hy = oy + Hc * LOPM.hand[1]; const sx = ox + Wc * LOPM.off[0], sy = oy + Hc * LOPM.off[1];
-  { const k = arm < 0.6 ? (0.6 - arm) / 2.7 : 0; hy -= Hc * 0.2 * k; hx += Wc * 0.02 * k; const f2 = arm > 0.6 ? (arm - 0.6) / 0.85 : 0; hx += Wc * 0.06 * f2; hy += Hc * 0.03 * f2; hx += Wc * 0.08 * (pose.palm || 0); } // tay nhấc lên khi lấy đà, vươn ra khi bổ / đẩy chưởng
   if (L.sh && ready(L.sh)) { const si = SPR[L.sh], shh = H * 0.6, sw = shh * si.naturalWidth / si.naturalHeight; // khiên to hơn khi đeo
     if (L.sR >= 3) { ctx.shadowColor = RCOL[L.sR]; ctx.shadowBlur = 8 + L.sR * 2; }
     ctx.drawImage(si, sx - sw / 2 + H * 0.05, sy - shh * 0.48, sw, shh); ctx.shadowBlur = 0; }
-  const wid2 = L.wk && wpnTierId(L.wk, L.wR);
-  if (wid2 && ready(wid2)) { const wi = SPR[wid2], wl = H * (WPN_LEN[L.wk] || 0.7), ww = wl * wi.naturalWidth / wi.naturalHeight;
-    let ang = arm < 0.6 ? 0.25 + (arm - 0.6) / 2.7 * 0.6 : 0.25 + (arm - 0.6) / 0.7 * 1.45; // lấy đà: kiếm ngả ra sau qua đầu if (pose.palm > 0) ang = ang * (1 - pose.palm) + 0.6 * pose.palm; // đẩy chưởng: kiếm chĩa ra trước
-    ctx.save(); ctx.translate(hx, hy); ctx.rotate(ang);
-    ctx.shadowBlur = 0; // quầng sáng vũ khí vẽ trong drawWeaponFx (ôm đúng hình)
-    drawWeaponFx(ctx, wi, ww, wl, L.wR, t, L.wk, L.wFire); ctx.restore(); }
+  if (!wBehind) drawWpn();
   ctx.restore();
 }
 // ===== Hiệu ứng quái theo HẠNG (thường / tinh anh / trùm / trùm thế giới) và HỆ =====
