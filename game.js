@@ -29,7 +29,7 @@ const SLOTS = [
 const WEAPONS = [
   { k: 'sword', n: 'Kiếm', ic: '🗡' }, { k: 'axe', n: 'Rìu', ic: '🪓' },
   { k: 'mace', n: 'Chùy', ic: '🔨' }, { k: 'spear', n: 'Thương', ic: '🔱' },
-  { k: 'great', n: 'Đại Kiếm', ic: '⚔' }, { k: 'dual', n: 'Song Đao', ic: '🔪' },
+  { k: 'great', n: 'Đại Kiếm', ic: '⚔' }, { k: 'dual', n: 'Loan Đao', ic: '🔪' },
   { k: 'hammer', n: 'Búa Chiến', ic: '⚒' }, { k: 'halberd', n: 'Kích', ic: '🪝' },
   { k: 'scythe', n: 'Lưỡi Hái', ic: '🌙' }, { k: 'trident', n: 'Đinh Ba', ic: '🔱' }, { k: 'staff', n: 'Trượng', ic: '🪄' },
 ];
@@ -230,8 +230,8 @@ const anchorOf = (id) => ANCH[id] || { head: [0.3, 0.05, 0.85, 0.42], sho: [0.62
 // Điểm tay (tỉ lệ theo chiều rộng/cao ảnh thân) — tinh chỉnh theo ảnh thực tế
 const HAND = { def: { x: 0.84, y: 0.6 }, shield: { x: 0.36, y: 0.58 } };
 const WPN_SPR = { sword: 'vk-kiem', great: 'vk-dai-kiem', axe: 'vk-riu', mace: 'vk-chuy', hammer: 'vk-bua', spear: 'vk-thuong',
-  halberd: 'vk-kich', scythe: 'vk-luoi-hai', trident: 'vk-dinh-ba', staff: 'vk-truong', dual: 'vk-song-dao' };
-const WPN_LEN = { sword: 0.62, great: 0.95, axe: 0.7, mace: 0.66, hammer: 0.78, spear: 1.05, halberd: 1.05, scythe: 1.0, trident: 1.0, staff: 0.95, dual: 0.5 };
+  halberd: 'vk-kich', scythe: 'vk-luoi-hai', trident: 'vk-dinh-ba', staff: 'vk-truong', dual: 'vk-loan-dao' };
+const WPN_LEN = { sword: 0.62, great: 0.95, axe: 0.7, mace: 0.66, hammer: 0.78, spear: 1.05, halberd: 1.05, scythe: 1.0, trident: 1.0, staff: 0.95, dual: 0.62 };
 const SHIELD_SPR = ['khien-1', 'khien-2', 'khien-3', 'khien-4', 'khien-5', 'khien-6', 'khien-7', 'khien-8'];
 const FX_SPR = { fire: 'fx-lua', ice: 'fx-bang', thunder: 'fx-set', poison: 'fx-doc', whirl: 'fx-gio', heal: 'fx-thanh-quang', leech: 'fx-bong-toi', guard: 'fx-bang', wave: 'fx-nuoc' };
 const ready = (id) => SPR[id] && SPR[id].complete && SPR[id].naturalWidth > 0;
@@ -636,7 +636,7 @@ function drawPaper(ctx, x, y, sc, L, facing, pose) {
   }
   let hx = ox + Wc * LOPM.hand[0], hy = oy + Hc * LOPM.hand[1]; const sx = ox + Wc * LOPM.off[0], sy = oy + Hc * LOPM.off[1];
   { const k = arm < 0.6 ? (0.6 - arm) / 2.7 : 0; hy -= Hc * 0.2 * k; hx += Wc * 0.02 * k; const f2 = arm > 0.6 ? (arm - 0.6) / 0.85 : 0; hx += Wc * 0.06 * f2; hy += Hc * 0.03 * f2; hx += Wc * 0.08 * (pose.palm || 0); } // tay nhấc lên khi lấy đà, vươn ra khi bổ / đẩy chưởng
-  if (L.sh && ready(L.sh)) { const si = SPR[L.sh], shh = H * 0.44, sw = shh * si.naturalWidth / si.naturalHeight;
+  if (L.sh && ready(L.sh)) { const si = SPR[L.sh], shh = H * 0.6, sw = shh * si.naturalWidth / si.naturalHeight; // khiên to hơn khi đeo
     if (L.sR >= 3) { ctx.shadowColor = RCOL[L.sR]; ctx.shadowBlur = 8 + L.sR * 2; }
     ctx.drawImage(si, sx - sw / 2 + H * 0.05, sy - shh * 0.48, sw, shh); ctx.shadowBlur = 0; }
   const wid2 = L.wk && wpnTierId(L.wk, L.wR);
