@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Thử Pixel Art</title>
+<style>
+  :root{--bg:#0d0a18;--panel:#2a2048;--line:#54428a;--txt:#f4ecff;--gold:#ffcf4a}
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;background:var(--bg);color:var(--txt);font-family:"Segoe UI",Roboto,Arial,sans-serif;overflow:hidden;user-select:none;touch-action:manipulation}
+  #app{max-width:440px;height:100%;margin:0 auto;display:flex;flex-direction:column;padding:10px 12px;gap:8px}
+  h1{font-size:16px;text-align:center;color:var(--gold)}
+  .hint{font-size:12px;color:#b8a9da;text-align:center}
+  #stage{width:100%;aspect-ratio:160/120;image-rendering:pixelated;image-rendering:crisp-edges;border:2px solid var(--line);border-radius:10px;background:#000}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  button{font:inherit;font-weight:800;color:var(--txt);border:0;border-radius:10px;padding:12px 6px;background:var(--panel);cursor:pointer}
+  button.ok{background:linear-gradient(#ffb02e,#e0611b);color:#2a1200}
+  #tier{font-size:13px;text-align:center;color:var(--gold);font-weight:700}
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>Thử Pixel Art — Đấu Trường Hiệp Sĩ</h1>
+  <p class="hint">Nhân vật dựng từ bộ phận pixel: tay, chân, vũ khí cử động theo từng khung hình.</p>
+  <canvas id="stage" width="160" height="120"></canvas>
+  <div id="tier"></div>
+  <div class="row">
+    <button id="bAtk" class="ok">⚔ Chém</button>
+    <button id="bSkill" class="ok">✋ Ra chưởng</button>
+    <button id="bMon">👹 Quái đánh</button>
+    <button id="bGear">🛡 Đổi bộ đồ</button>
+  </div>
+  <button id="bAuto">▶ Tự động đánh: BẬT</button>
+</div>
+<script>
+// ===== Công cụ vẽ pixel =====
+const cv = document.getElementById('stage'), X = cv.getContext('2d'); X.imageSmoothingEnabled = false;
+const W = 160, H = 120, GROUND = 98;
+const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; return [c, x]; };
+const dir = (a) => [Math.sin(a), Math.cos(a)]; // góc tính từ hướng xuống; dương = về phía trước
+function seg(c, x0, y0, x1, y1, w, col) { const d = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(d * 1.6)); c.fillStyle = col; for (let i = 0; i <= n; i++) { const t = i / n; c.fillRect(Math.round(x0 + (x1 - x0) * t - w / 2), Math.round(y0 + (y1 - y0) * t - w / 2), w, w); } }
+function px(c, x, y, w, h, col) { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), w, h); }
+function limb(c, x, y, a1, l1, a2, l2, w1, w2, c1, c2, hi) {
+  const [dx1, dy1] = dir(a1), ex = x + dx1 * l1, ey = y + dy1 * l1; seg(c, x, y, ex, ey, w1, c1);
+  const [dx2, dy2] = dir(a2), fx = ex + dx2 * l2, fy = ey + dy2 * l2; seg(c, ex, ey, fx, fy, w2, c2);
+  if (hi) { seg(c, x + 0.5, y, ex + 0.5, ey, 1, hi); } return [ex, ey, fx, fy];
+}
+function outline(c, w, h, col) { // viền tối 1 pixel quanh hình — nét đặc trưng pixel art
+  const d = c.getImageData(0, 0, w, h), a = d.data, o = new Uint8ClampedArray(a); const [r, g, b] = col;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if (a[i + 3]) continue;
+    const n = (x > 0 && a[i - 1]) || (x < w - 1 && a[i + 7]) || (y > 0 && a[i - w * 4 + 3]) || (y < h - 1 && a[i + w * 4 + 3]);
+    if (n) { o[i] = r; o[i + 1] = g; o[i + 2] = b; o[i + 3] = 255; } }
+  d.data.set(o); c.putImageData(d, 0, 0);
+}
+function whiten(c, w, h, k) { const d = c.getImageData(0, 0, w, h), a = d.data; for (let i = 0; i < a.length; i += 4) if (a[i + 3]) { a[i] += (255 - a[i]) * k; a[i + 1] += (255 - a[i + 1]) * k; a[i + 2] += (255 - a[i + 2]) * k; } c.putImageData(d, 0, 0); }
+
+// ===== Bộ đồ nhân vật (đổi được, mỗi bộ đổi màu/chi tiết từng bộ phận) =====
+const TIERS = [
+  { n: 'Áo Vải (Thường)', armor: '#8a5a32', armorHi: '#b07a48', pants: '#5b4a7a', boots: '#5a3a22', glove: '#7a4a2a', helm: null, hair: '#6a3a1a', shield: null, blade: '#cfd6de', bladeHi: '#ffffff', hilt: '#6a4020', guard: '#8a8a8a' },
+  { n: 'Giáp Sắt (Tinh Luyện)', armor: '#7d8a99', armorHi: '#b8c4d0', pants: '#4a4f5c', boots: '#3c3f48', glove: '#5f6a78', helm: '#8f9bab', hair: '#6a3a1a', shield: '#7a5a3a', shieldRim: '#9aa4b0', blade: '#dfe6ee', bladeHi: '#ffffff', hilt: '#4a3a2a', guard: '#9aa4b0' },
+  { n: 'Giáp Kỵ Sĩ (Sử Thi)', armor: '#3a4fa8', armorHi: '#6f8ae0', pants: '#2a2f5a', boots: '#2a2a3a', glove: '#d4a43a', helm: '#3a4fa8', plume: '#b45cff', hair: '#6a3a1a', shield: '#3a4fa8', shieldRim: '#ffd24a', blade: '#e8f0ff', bladeHi: '#ffffff', hilt: '#5a2a8a', guard: '#ffd24a', glow: '#b45cff' },
+  { n: 'Giáp Hỏa Long (Thần Thoại)', armor: '#b8321e', armorHi: '#ff7a3a', pants: '#5a1a14', boots: '#3a1410', glove: '#ffc23a', helm: '#d8a020', plume: '#ff5a1a', hair: '#6a3a1a', shield: '#b8321e', shieldRim: '#ffd24a', blade: '#ffb84a', bladeHi: '#fff2a0', hilt: '#3a1a10', guard: '#ffd24a', glow: '#ff6a1a' },
+];
+const SKIN = '#f2c49a', SKIN_D = '#d49a72', EYE = '#1a1020';
+
+// ===== Tư thế (keyframe). Góc: 0 = chỉ xuống, + = về phía trước =====
+const HERO_POSE = {
+  idle:   { lean: 0, tF: .18, sF: .05, tB: -.18, sB: -.08, uF: .35, lF: 1.25, wA: 2.7, uB: -.15, lB: .35, bob: 0, dx: 0 },
+  wind:   { lean: -.18, tF: .3, sF: .1, tB: -.32, sB: -.15, uF: -2.65, lF: -2.25, wA: -2.3, uB: .2, lB: .6, bob: 1, dx: -1 },
+  strike: { lean: .28, tF: .7, sF: .25, tB: -.55, sB: -.2, uF: 1.35, lF: 1.5, wA: 1.2, uB: -.4, lB: .1, bob: -1, dx: 4 },
+  palm:   { lean: .22, tF: .55, sF: .2, tB: -.45, sB: -.15, uF: .1, lF: .9, wA: 2.3, uB: 1.45, lB: 1.55, bob: -1, dx: 3 },
+  hurt:   { lean: -.32, tF: .1, sF: .3, tB: -.35, sB: .1, uF: -.4, lF: .2, wA: 2.95, uB: -.6, lB: -.2, bob: 1, dx: -3 },
+};
+const MON_POSE = {
+  idle:   { lean: .05, tF: .2, sF: .05, tB: -.2, sB: -.1, uF: -.35, lF: 2.75, wA: -1.95, uB: .15, lB: .5, bob: 0, dx: 0 },
+  wind:   { lean: -.22, tF: .3, sF: .1, tB: -.35, sB: -.15, uF: -2.75, lF: -2.95, wA: -1.9, uB: .5, lB: .9, bob: 2, dx: -2 },
+  strike: { lean: .35, tF: .75, sF: .3, tB: -.6, sB: -.2, uF: 1.3, lF: 1.4, wA: 1.0, uB: -.3, lB: .2, bob: -2, dx: 5 },
+  palm:   { lean: .25, tF: .6, sF: .2, tB: -.5, sB: -.15, uF: -.35, lF: 2.75, wA: -1.95, uB: 1.4, lB: 1.5, bob: -1, dx: 3 },
+  hurt:   { lean: -.35, tF: .1, sF: .3, tB: -.4, sB: .1, uF: .2, lF: 1.6, wA: -2.8, uB: -.5, lB: -.1, bob: 2, dx: -4 },
+};
+const lerp = (a, b, k) => a + (b - a) * k;
+const ease = (k) => k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+function blend(A, B, k) { const o = {}; for (const key in A) o[key] = lerp(A[key], B[key], k); return o; }
+function walkify(P, ph, amt) { const s = Math.sin(ph); P = Object.assign({}, P); P.tF += s * .55 * amt; P.tB -= s * .55 * amt; P.sF = P.tF * .5 - Math.max(0, s) * .5 * amt; P.sB = P.tB * .5 - Math.max(0, -s) * .5 * amt; P.uB += -s * .4 * amt; P.bob += Math.abs(Math.cos(ph)) * 1.2 * amt; return P; }
+
+// ===== Vẽ hiệp sĩ (64x64, quay phải) =====
+const [hb, hx] = mk(64, 64);
+function drawHero(P, T, t, flash) {
+  hx.clearRect(0, 0, 64, 64);
+  const hip = [32 + P.dx * .3, 40 - P.bob], [sx, sy] = dir(Math.PI - P.lean), sh = [hip[0] + sx * 13, hip[1] + sy * 13];
+  // chân sau, tay sau (+ khiên)
+  limb(hx, hip[0] - 1, hip[1], P.tB, 8, P.sB, 8, 4, 4, shade(T.pants, -.25), shade(T.boots, -.2));
+  const [, , bfx, bfy] = limb(hx, sh[0] - 2, sh[1] + 1, P.uB, 7, P.lB, 6, 3, 3, shade(T.armor, -.3), shade(T.glove, -.2));
+  if (T.shield) { px(hx, bfx - 3, bfy - 5, 7, 9, T.shieldRim); px(hx, bfx - 2, bfy - 4, 5, 7, T.shield); px(hx, bfx, bfy - 2, 1, 3, T.shieldRim); }
+  // thân + thắt lưng
+  seg(hx, hip[0], hip[1] - 1, sh[0], sh[1] + 2, 9, T.armor); seg(hx, hip[0] + 2, hip[1] - 2, sh[0] + 2, sh[1] + 3, 2, T.armorHi);
+  seg(hx, hip[0] - 4, hip[1], hip[0] + 4, hip[1], 2, '#3a2414'); px(hx, hip[0] - 1, hip[1] - 1, 2, 2, '#ffd24a');
+  // chân trước
+  const [, , ffx, ffy] = limb(hx, hip[0] + 1, hip[1], P.tF, 8, P.sF, 8, 4, 4, T.pants, T.boots); px(hx, ffx - 1, ffy - 1, 4, 2, T.boots);
+  // đầu
+  const hc = [sh[0] + sx * 6, sh[1] + sy * 6];
+  px(hx, hc[0] - 4, hc[1] - 4, 8, 8, SKIN); px(hx, hc[0] - 4, hc[1] + 3, 1, 1, 'rgba(0,0,0,0)');
+  px(hx, hc[0] - 4, hc[1] - 5, 8, 3, T.hair); px(hx, hc[0] - 5, hc[1] - 3, 2, 4, T.hair);
+  px(hx, hc[0] + 2, hc[1] - 1, 1, 2, EYE); px(hx, hc[0] + 3, hc[1] + 2, 1, 1, SKIN_D);
+  if (T.helm) { px(hx, hc[0] - 5, hc[1] - 6, 10, 5, T.helm); px(hx, hc[0] - 5, hc[1] - 2, 3, 5, T.helm); px(hx, hc[0] - 1, hc[1] - 6, 6, 1, shade(T.helm, .35)); if (T.plume) { seg(hx, hc[0] - 1, hc[1] - 7, hc[0] - 5, hc[1] - 10 + Math.sin(t * 6), 2, T.plume); } }
+  // tay trước + vũ khí (vũ khí nằm trong bàn tay, đi theo cẳng tay)
+  const [, , hfx, hfy] = limb(hx, sh[0] + 1, sh[1] + 1, P.uF, 7, P.lF, 6, 3, 3, T.armor, T.glove, T.armorHi);
+  const [wx, wy] = dir(P.wA), bl = 16;
+  seg(hx, hfx - wx * 3, hfy - wy * 3, hfx, hfy, 2, T.hilt);
+  seg(hx, hfx - wy * 2.5, hfy + wx * 2.5, hfx + wy * 2.5, hfy - wx * 2.5, 2, T.guard);
+  seg(hx, hfx + wx * 1.5, hfy + wy * 1.5, hfx + wx * bl, hfy + wy * bl, 2, T.blade); seg(hx, hfx + wx * 2, hfy + wy * 2, hfx + wx * (bl - 1), hfy + wy * (bl - 1), 1, T.bladeHi);
+  px(hx, hfx - 1, hfy - 1, 2, 2, SKIN);
+  outline(hx, 64, 64, [26, 16, 32]);
+  if (flash) whiten(hx, 64, 64, flash);
+  return { buf: hb, footY: 56, wTip: [hfx + wx * bl, hfy + wy * bl], palm: [bfx, bfy] };
+}
+// ===== Vẽ quái Oni (80x80, quay phải rồi lật khi đặt lên sân) =====
+const [mb, mx] = mk(80, 80);
+const MP = { skin: '#c8402c', skinD: '#8a2418', armor: '#3a3440', armorHi: '#6a6070', gold: '#d8a020', horn: '#f0e6d0', club: '#6a4424', clubD: '#4a2c14', spike: '#b8b8c0', pants: '#2a2430', boots: '#1e1a22' };
+function drawMon(P, t, flash) {
+  mx.clearRect(0, 0, 80, 80);
+  const hip = [40 + P.dx * .3, 50 - P.bob], [sx, sy] = dir(Math.PI - P.lean), sh = [hip[0] + sx * 17, hip[1] + sy * 17];
+  limb(mx, hip[0] - 2, hip[1], P.tB, 10, P.sB, 10, 6, 6, shade(MP.pants, -.2), MP.boots);
+  const [, , bfx, bfy] = limb(mx, sh[0] - 4, sh[1] + 2, P.uB, 9, P.lB, 8, 5, 5, MP.skinD, MP.skinD);
+  seg(mx, hip[0], hip[1] - 2, sh[0], sh[1] + 3, 15, MP.armor); seg(mx, hip[0] + 3, hip[1] - 4, sh[0] + 3, sh[1] + 4, 3, MP.armorHi);
+  seg(mx, hip[0] - 7, hip[1] - 1, hip[0] + 7, hip[1] - 1, 3, MP.gold); px(mx, sh[0] - 7, sh[1] + 1, 6, 4, MP.gold); px(mx, sh[0] + 2, sh[1] + 1, 6, 4, MP.gold);
+  const [, , ffx, ffy] = limb(mx, hip[0] + 2, hip[1], P.tF, 10, P.sF, 10, 6, 6, MP.pants, MP.boots); px(mx, ffx - 2, ffy - 1, 6, 3, MP.boots);
+  const hc = [sh[0] + sx * 7, sh[1] + sy * 7];
+  px(mx, hc[0] - 5, hc[1] - 5, 11, 11, MP.skin); px(mx, hc[0] - 5, hc[1] + 3, 11, 3, MP.skinD);
+  px(mx, hc[0] + 2, hc[1] - 2, 3, 2, '#ffe14a'); px(mx, hc[0] + 3, hc[1] - 2, 1, 2, EYE); px(mx, hc[0] + 1, hc[1] + 3, 4, 1, '#f0e6d0');
+  seg(mx, hc[0] - 3, hc[1] - 5, hc[0] - 6, hc[1] - 11, 2, MP.horn); seg(mx, hc[0] + 3, hc[1] - 5, hc[0] + 5, hc[1] - 11, 2, MP.horn);
+  px(mx, hc[0] - 6, hc[1] - 6, 13, 2, MP.gold);
+  const [, , hfx, hfy] = limb(mx, sh[0] + 3, sh[1] + 2, P.uF, 9, P.lF, 8, 5, 5, MP.skin, MP.skin);
+  const [wx, wy] = dir(P.wA), cl = 22;
+  seg(mx, hfx - wx * 3, hfy - wy * 3, hfx + wx * cl * .5, hfy + wy * cl * .5, 3, MP.clubD); seg(mx, hfx + wx * cl * .45, hfy + wy * cl * .45, hfx + wx * cl, hfy + wy * cl, 6, MP.club);
+  for (let k = .55; k <= 1; k += .15) { const cx = hfx + wx * cl * k, cy = hfy + wy * cl * k; px(mx, cx - wy * 4, cy + wx * 4, 2, 2, MP.spike); px(mx, cx + wy * 4, cy - wx * 4, 2, 2, MP.spike); }
+  px(mx, hfx - 2, hfy - 2, 4, 4, MP.skin);
+  outline(mx, 80, 80, [26, 10, 16]);
+  if (flash) whiten(mx, 80, 80, flash);
+  return { buf: mb, footY: 70, wTip: [hfx + wx * cl, hfy + wy * cl], palm: [bfx, bfy] };
+}
+function shade(hex, k) { const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255; const f = (v) => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k); return `rgb(${f(r)},${f(g)},${f(b)})`; }
+
+// ===== Sân đấu pixel =====
+const [bg, bx] = mk(W, H);
+(function drawBg() {
+  const sky = ['#2a1a4a', '#3a2260', '#4e2c72', '#6a3a80', '#8a4a86', '#b0627e'];
+  sky.forEach((c, i) => px(bx, 0, i * 10, W, 10, c));
+  for (let i = 0; i < 24; i++) px(bx, (i * 37) % W, (i * 13) % 40, 1, 1, '#fff2c0');
+  bx.fillStyle = '#2a2040'; for (let x = 0; x < W; x++) { const h = 18 + Math.round(Math.sin(x * .08) * 6 + Math.sin(x * .21) * 3); bx.fillRect(x, 74 - h, 1, h); }
+  bx.fillStyle = '#3a2c50'; for (let x = 0; x < W; x++) { const h = 10 + Math.round(Math.sin(x * .13 + 1) * 4); bx.fillRect(x, 80 - h, 1, h); }
+  px(bx, 0, 80, W, 40, '#5a4630');
+  for (let y = 80; y < H; y += 6) for (let x = (y / 6 % 2) * 6; x < W; x += 12) { px(bx, x, y, 11, 5, '#6e5638'); px(bx, x, y, 11, 1, '#8a6c46'); }
+  px(bx, 0, 80, W, 2, '#2a1e14');
+  [[20, 64], [140, 64]].forEach(([x, y]) => { px(bx, x, y, 3, 18, '#4a3420'); px(bx, x - 2, y - 4, 7, 4, '#ff9a2a'); px(bx, x - 1, y - 6, 5, 2, '#ffe14a'); });
+})();
+
+// ===== Bộ điều khiển trận =====
+const F = {
+  hero: { x: 44, home: 44, pose: 'idle', from: 'idle', k: 1, dur: 1, walk: 0, flash: 0, side: 1 },
+  mon:  { x: 118, home: 118, pose: 'idle', from: 'idle', k: 1, dur: 1, walk: 0, flash: 0, side: -1 },
+};
+let tier = 0, shake = 0, fx = [], queue = [], auto = true, last = performance.now(), T0 = last;
+function setPose(f, name, dur) { const P = curPose(f); f.from = P; f.pose = name; f.k = 0; f.dur = dur; }
+function curPose(f) { const lib = f === F.hero ? HERO_POSE : MON_POSE, A = typeof f.from === 'string' ? lib[f.from] : f.from; return blend(A, lib[f.pose], ease(Math.min(1, f.k))); }
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+async function moveTo(f, x, ms) { const x0 = f.x, t0 = performance.now(); f.moving = true; while (true) { const k = Math.min(1, (performance.now() - t0) / ms); f.x = lerp(x0, x, ease(k)); if (k >= 1) break; await wait(16); } f.moving = false; }
+async function attack(att, def, skill) {
+  if (skill) { // ra chưởng tại chỗ: vươn tay đẩy quả cầu năng lượng
+    setPose(att, 'palm', 220); await wait(200);
+    const P = att.lastPalm, c = att === F.hero ? '#5ad8ff' : '#ff6a3a';
+    fx.push({ kind: 'ball', x: P[0], y: P[1], tx: def.x, ty: GROUND - 22, c, t: 0, att, def });
+    await wait(520); setPose(att, 'idle', 300); return;
+  }
+  const near = def.x - att.side * 30; await moveTo(att, near, 420);
+  setPose(att, 'wind', 240); await wait(260);
+  setPose(att, 'strike', 110); await wait(110); hit(def, att);
+  await wait(160); setPose(att, 'idle', 280); await moveTo(att, att.home, 420);
+}
+function hit(def, att) { def.flash = 1; shake = 3; setPose(def, 'hurt', 90); setTimeout(() => setPose(def, 'idle', 320), 200);
+  for (let i = 0; i < 10; i++) fx.push({ kind: 'spark', x: def.x - att.side * 4, y: GROUND - 22 - Math.random() * 12, vx: (Math.random() - .5) * 2 + att.side * 1.2, vy: -Math.random() * 1.8, t: 0, c: i % 2 ? '#fff2a0' : '#ffb02e' }); }
+async function run(job) { queue.push(job); if (queue.busy) return; queue.busy = true; while (queue.length) await queue.shift()(); queue.busy = false; }
+document.getElementById('bAtk').onclick = () => run(() => attack(F.hero, F.mon));
+document.getElementById('bSkill').onclick = () => run(() => attack(F.hero, F.mon, true));
+document.getElementById('bMon').onclick = () => run(() => attack(F.mon, F.hero));
+document.getElementById('bGear').onclick = () => { tier = (tier + 1) % TIERS.length; showTier(); };
+document.getElementById('bAuto').onclick = (e) => { auto = !auto; e.target.textContent = '▶ Tự động đánh: ' + (auto ? 'BẬT' : 'TẮT'); };
+function showTier() { document.getElementById('tier').textContent = 'Bộ đồ: ' + TIERS[tier].n; }
+showTier();
+let autoN = 0; setInterval(() => { if (!auto || queue.busy) return; const n = autoN++ % 4; run(() => n === 2 ? attack(F.hero, F.mon, true) : n === 3 ? attack(F.mon, F.mon === F.mon ? F.hero : F.hero, true) : n === 0 ? attack(F.hero, F.mon) : attack(F.mon, F.hero)); }, 400);
+
+function frame(now) {
+  const dt = Math.min(50, now - last); last = now; const t = (now - T0) / 1000;
+  for (const f of [F.hero, F.mon]) { f.k += dt / f.dur; f.flash = Math.max(0, f.flash - dt / 140); if (f.moving) f.walk += dt * .016; else f.walk = 0; }
+  shake = Math.max(0, shake - dt / 60);
+  X.save(); X.clearRect(0, 0, W, H); if (shake > .3) X.translate(Math.round((Math.random() - .5) * shake), 0);
+  X.drawImage(bg, 0, 0);
+  // bóng đổ
+  for (const f of [F.hero, F.mon]) { X.fillStyle = 'rgba(0,0,0,.35)'; X.fillRect(Math.round(f.x - (f === F.mon ? 11 : 8)), GROUND - 1, f === F.mon ? 22 : 16, 2); }
+  // nhân vật
+  let P = curPose(F.hero); if (F.hero.moving) P = walkify(P, F.hero.walk, 1); else P = Object.assign({}, P, { bob: P.bob + Math.round(Math.sin(t * 3) * .6) });
+  const h = drawHero(P, TIERS[tier], t, F.hero.flash), hxp = Math.round(F.hero.x - 32), hyp = GROUND - h.footY;
+  if (TIERS[tier].glow) { X.globalAlpha = .35 + .2 * Math.sin(t * 4); X.fillStyle = TIERS[tier].glow; for (let i = 0; i < 6; i++) { const a = t * 1.5 + i; X.fillRect(Math.round(F.hero.x + Math.cos(a) * 10), Math.round(GROUND - 20 + Math.sin(a * 1.3) * 14), 1, 1); } X.globalAlpha = 1; }
+  X.drawImage(h.buf, hxp, hyp); F.hero.lastPalm = [hxp + h.palm[0], hyp + h.palm[1]];
+  // quái (lật quay trái)
+  let Q = curPose(F.mon); if (F.mon.moving) Q = walkify(Q, F.mon.walk, 1); else Q = Object.assign({}, Q, { bob: Q.bob + Math.round(Math.sin(t * 2.4 + 1) * .7) });
+  const m = drawMon(Q, t, F.mon.flash), mxp = Math.round(F.mon.x), myp = GROUND - m.footY;
+  X.save(); X.translate(mxp, myp); X.scale(-1, 1); X.drawImage(m.buf, -40, 0); X.restore(); F.mon.lastPalm = [mxp - (m.palm[0] - 40), myp + m.palm[1]];
+  // hiệu ứng
+  fx = fx.filter(p => { p.t += dt;
+    if (p.kind === 'spark') { p.x += p.vx; p.y += p.vy; p.vy += .12; X.fillStyle = p.c; X.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); return p.t < 420; }
+    if (p.kind === 'ball') { const k = Math.min(1, p.t / 380), x = lerp(p.x, p.tx, k), y = lerp(p.y, p.ty, k) - Math.sin(k * Math.PI) * 4;
+      for (let i = 1; i <= 4; i++) { const xi = lerp(p.x, p.tx, Math.max(0, k - i * .06)); X.globalAlpha = .5 - i * .1; X.fillStyle = p.c; X.fillRect(Math.round(xi) - 2, Math.round(y) - 2, 4, 4); }
+      X.globalAlpha = 1; X.fillStyle = p.c; X.fillRect(Math.round(x) - 3, Math.round(y) - 2, 6, 4); X.fillRect(Math.round(x) - 2, Math.round(y) - 3, 4, 6); X.fillStyle = '#ffffff'; X.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2);
+      if (k >= 1 && !p.done) { p.done = true; hit(p.def, p.att); for (let i = 0; i < 8; i++) fx.push({ kind: 'spark', x: p.tx, y: p.ty, vx: (Math.random() - .5) * 3, vy: (Math.random() - .7) * 2.5, t: 0, c: p.c }); }
+      return k < 1; }
+    return false; });
+  X.restore();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
