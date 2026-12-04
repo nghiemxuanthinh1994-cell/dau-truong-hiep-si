@@ -733,7 +733,7 @@ function drawStatusFx(ctx, f, x, ground, fsc, t) {
     for (let i = 0; i < 5; i++) { const k = (t * 0.7 + i / 5) % 1; ctx.globalAlpha = Math.sin(k * Math.PI); ctx.strokeStyle = '#b8ff5a'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(x + Math.sin(i * 9.7) * w, ground - H * (0.4 + k * 0.6), (2 + (i % 3)) * fsc, 0, Math.PI * 2); ctx.stroke(); }
     ctx.restore();
   }
-  if (f.stun || (f.stunFx && f.stunFx > performance.now())) { // choáng: vòng sao vàng xoay quanh đầu (sao phía sau mờ và nhỏ hơn -> có chiều sâu)
+  if (f.stun || (f.stunFx && f.stunFx > performance.now()) || (f.stunFreeze && B && B.t < f.stunFreeze)) { // choáng: vòng sao vàng xoay quanh đầu (sao phía sau mờ và nhỏ hơn -> có chiều sâu)
     ctx.save(); const hy = ground - H * 1.12, rx = w * 0.95, ry = 7 * fsc;
     ctx.globalAlpha = 0.5; ctx.strokeStyle = '#ffe98a'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(x, hy, rx, ry, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
     for (let i = 0; i < 5; i++) { const a = t * 4.5 + i * Math.PI * 2 / 5, z = Math.sin(a), sx = x + Math.cos(a) * rx, sy = hy + z * ry; drawStar4(ctx, sx, sy, (5 + (z + 1) * 2.2) * fsc, '#ffd23a', 0.55 + (z + 1) * 0.22); }
@@ -1399,7 +1399,7 @@ function doAction(actor, tgt, fast) {
   tryRevive(actor, vis);
   if (actor.hp <= 0) return;
   if (actor.passive === 'regen' && actor.hp < actor.maxHp) { const h = Math.round(actor.atk * 0.3); actor.hp = Math.min(actor.maxHp, actor.hp + h); if (vis) { addText(actor, '+' + h, '#5dff8a'); burst(actor, '#5dff8a', 5, 'heal'); } }
-  if (actor.stun) { actor.stun = false; actor.stunFx = performance.now() + 900; if (vis) addText(actor, 'CHOÁNG! Mất lượt', '#ffe14a', true); return; } // choáng: mất 1 lượt, sao vẫn xoay thêm chút
+  if (actor.stun) { actor.stun = false; actor.stunFreeze = actor.next; actor.stunFx = performance.now() + 900; if (vis) addText(actor, 'CHOÁNG! Đứng im 1 hiệp', '#ffe14a', true); return; } // choáng: mất 1 lượt, sao vẫn xoay thêm chút
 
   actor.swC = ELEM[actor.elem || 'vo'].c;
   // Kích hoạt chiêu (tối đa 1)
@@ -1523,7 +1523,8 @@ function drawBattle(now) {
     const dx = f.lunge * 42 * dir - dir * (f.kb || 0) * 14; // lao tới + giật lùi khi trúng
     const fsc = 1.0 * Math.pow(BH / 640, 0.7); // máy càng dài, nhân vật càng to (nhỏ lại ~10% theo yêu cầu)
     const hx = f.side < 0 ? 80 : 280, fitW = 2 * Math.min(hx, 360 - hx) + 36, fitH = ground + Math.round((BH - 640) * 0.62) - 130;
-    drawFighter(ctx, f.x + dx, ground, fsc, f.look, dir, { key: 'b' + f.side, t: now / 1000, arm: f.arm, dead: f.dead, walk: f.walk || (f.lunge > 0 ? Math.min(1, f.lunge) * Math.PI * 1.5 : 0), palm: f.palm || 0, flash: f.flash, maxW: 170, fitW, fitH }); // lao tới = bước nhún lên khỏi mặt đất
+    const frz = f.hp > 0 && (f.stun || (f.stunFreeze && B.t < f.stunFreeze)); if (frz) { if (f.frzT == null) f.frzT = now / 1000; } else f.frzT = null; // bị choáng: đứng im (đóng băng dáng), hết hiệp mới cử động lại
+    drawFighter(ctx, f.x + dx, ground, fsc, f.look, dir, { key: 'b' + f.side, t: frz ? f.frzT : now / 1000, still: frz, arm: frz ? 0.6 : f.arm, dead: f.dead, walk: f.walk || (f.lunge > 0 ? Math.min(1, f.lunge) * Math.PI * 1.5 : 0), palm: f.palm || 0, flash: f.flash, maxW: 170, fitW, fitH }); // lao tới = bước nhún lên khỏi mặt đất
     if (f.swoosh > 0 && f.look && f.look.monster) drawSwoosh(ctx, f, dx, ground); // chỉ quái có vệt chém (ảnh tĩnh, cần thấy lượt quái đánh); nhân vật đã có động tác vung vũ khí
     if (!f.dead) drawStatusFx(ctx, f, f.x + dx, ground, fsc, now / 1000);
   }
