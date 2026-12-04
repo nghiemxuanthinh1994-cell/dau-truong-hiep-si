@@ -68,14 +68,25 @@ const PET_ANIM = { 'pet-am-0': { loop: 5 }, 'pet-am-1': { loop: 8 }, 'pet-am-2':
 const _petImg = (fid) => { if (!SPR[fid]) { const im = new Image(); im.src = `${fid}.webp`; SPR[fid] = im; } const im = SPR[fid]; return im.complete && im.naturalWidth ? im : null; };
 /* khung thú linh tải khi con đó xuất hiện (petFrame gọi _petImg), không tải sẵn hết */
 // trả về [ảnh hiện tại, ảnh kế, tỉ lệ hòa] để chuyển khung mượt
-function petFrame(id, t, firing) { const A = PET_ANIM[id]; if (!A) return null; if (firing && A.fire) { const im = _petImg(`${id}-${A.fire}`); return im ? [im, null, 0] : null; }
-  const ph = t * 5.2 + Math.sin(t * 1.15) * 0.6, i = ((Math.floor(ph) % A.loop) + A.loop) % A.loop, k = ph - Math.floor(ph), a = _petImg(`${id}-L${i}`), b = _petImg(`${id}-L${(i + 1) % A.loop}`); return a ? [a, b, k] : null; }
+// Dáng chuyển động theo loài (khi có khung vẽ): cyc = giây/chu kỳ động tác, kind: flap (đập cánh), step (bước), swim (uốn thân), hover (lơ lửng)
+const PET_GAIT = { 0: { cyc: 0.9, kind: 'step' }, 1: { cyc: 0.95, kind: 'flap' }, 2: { cyc: 1.0, kind: 'step' }, 3: { cyc: 1.15, kind: 'flap' }, 4: { cyc: 1.6, kind: 'swim' }, 'sieu-than': { cyc: 1.6, kind: 'swim' }, 'dia-nguc': { cyc: 1.2, kind: 'hover' } };
+const petGait = (p) => PET_GAIT[p.sp || p.r] || PET_GAIT[0];
+// trả về [ảnh khung, ảnh kế, pha 0..1 trong chu kỳ] — tốc độ khung đều theo loài, không giật
+function petFrame(id, t, firing, cyc) { const A = PET_ANIM[id]; if (!A) return null; if (firing && A.fire) { const im = _petImg(`${id}-${A.fire}`); return im ? [im, null, 0] : null; }
+  const ph = (t / (cyc || 0.9)) % 1, q = ph * A.loop, i = Math.floor(q) % A.loop, a = _petImg(`${id}-L${i}`), b = _petImg(`${id}-L${(i + 1) % A.loop}`); return a ? [a, b, ph, q - Math.floor(q)] : null; }
 function drawPet(x, cx, cy, sz, p, t, face, firing) {
-  const col = p.sp ? PET_SUPER[p.sp].c : ELEM[p.e].c, r = p.r, bob = Math.sin(t * 2.2 + cx * 0.01) * sz * 0.09, pid = p.sp ? `pet-${p.sp}` : `pet-${p.e}-${r}`, PF = petFrame(pid, t, firing), img = PF ? PF[0] : SPR[pid];
+  const col = p.sp ? PET_SUPER[p.sp].c : ELEM[p.e].c, r = p.r, bob = Math.sin(t * 2.2 + cx * 0.01) * sz * 0.09, pid = p.sp ? `pet-${p.sp}` : `pet-${p.e}-${r}`, G = petGait(p), PF = petFrame(pid, t + cx * 0.003, firing, G.cyc), img = PF ? PF[0] : SPR[pid];
   // bay theo quỹ đạo hình số 8 có quán tính: cả con (kể cả đầu) trôi lên xuống, đầu chúc theo hướng bay (lao xuống thì chúi, bay lên thì ngóc)
-  const wv = 1.15, ph0 = t * wv + cx * 0.013, Ax = sz * (PF ? 0.22 : 0.12), Ay = sz * (PF ? 0.16 : 0.09);
-  const ox = Math.sin(ph0) * Ax, oy = Math.sin(2 * ph0) * Ay, vx = Math.cos(ph0) * Ax * wv, vy = 2 * Math.cos(2 * ph0) * Ay * wv;
-  const pitch = Math.atan2(vy, Math.abs(vx) + sz * 0.6) * 0.9 * (firing ? 0.3 : 1);
+  const wv = 1.15, ph0 = t * wv + cx * 0.013, Ax = sz * 0.12, Ay = sz * 0.09;
+  let ox = Math.sin(ph0) * Ax, oy = Math.sin(2 * ph0) * Ay, pitch = Math.atan2(2 * Math.cos(2 * ph0) * Ay * wv, Math.abs(Math.cos(ph0) * Ax * wv) + sz * 0.6) * 0.9 * (firing ? 0.3 : 1);
+  if (PF) { // có khung động tác: chỉ chuyển động vật lý khớp với khung, không nghiêng/lắc giả
+    const f = PF[2] || 0, T2 = Math.PI * 2, drift = t * 0.55 + cx * 0.013; pitch = 0;
+    ox = Math.sin(drift) * sz * 0.07; // trôi rất chậm, rất nhẹ
+    if (G.kind === 'flap') oy = -Math.sin(T2 * (f - 0.25)) * sz * 0.07; // đập cánh xuống thì thân được nâng lên, nhấc cánh thì hơi hạ
+    else if (G.kind === 'step') oy = -Math.abs(Math.sin(T2 * f)) * sz * 0.045 + Math.sin(drift * 0.8) * sz * 0.03; // 2 nhịp nảy mỗi chu kỳ bước
+    else if (G.kind === 'swim') oy = Math.sin(T2 * f) * sz * 0.06; // rồng trôi lên xuống theo sóng uốn thân
+    else oy = Math.sin(T2 * f) * sz * 0.05;
+  }
   x.save(); x.translate(cx + ox * face, cy + oy);
   // hào quang + hạt bay quanh theo quỹ đạo nghiêng (sau lưng)
   const orbit = (front) => { const n = r * 3; for (let i = 0; i < n; i++) { const a = t * (1.2 + r * 0.15) + i * Math.PI * 2 / n, z = Math.sin(a); if ((z > 0) !== front) continue;
@@ -84,11 +95,13 @@ function drawPet(x, cx, cy, sz, p, t, face, firing) {
   x.save(); x.globalCompositeOperation = 'lighter'; const g = x.createRadialGradient(0, 0, 2, 0, 0, sz * (0.9 + r * 0.12)); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); x.globalAlpha = pulse * (0.12 + r * 0.11); x.fillStyle = g; x.beginPath(); x.arc(0, 0, sz * (0.9 + r * 0.12), 0, Math.PI * 2); x.fill(); x.restore();
   orbit(false);
   // thân: phồng-xẹp và nghiêng nhẹ như đang bay (giả 3D)
-  const sq = Math.sin(2 * ph0) * 0.025; x.save(); x.scale(face * (1 + sq), 1 - sq); x.rotate(pitch); // nghiêng theo vận tốc (đầu dẫn hướng)
+  const sq = PF ? 0 : Math.sin(2 * ph0) * 0.025; x.save(); x.scale(face * (1 + sq), 1 - sq); x.rotate(pitch); // nghiêng theo vận tốc (đầu dẫn hướng)
   if (img && img.complete && img.naturalWidth) {
     const h = sz * 1.7, w = h * img.naturalWidth / img.naturalHeight, GL = [3, 8, 13, 19, 26, 34][r] * DPR;
     x.shadowColor = r >= 3 ? PET_RCOL[r] : col; x.shadowBlur = GL * (0.8 + 0.2 * Math.sin(t * 3));
-    x.scale(-1, 1); if (false && PF && PF[1] && PF[2] > 0) { /* bỏ hòa khung: gây bóng mờ hai lớp */ const k2 = PF[2]; x.globalAlpha = 1; x.drawImage(img, -w / 2, -h * 0.62, w, h); x.shadowBlur = 0; x.globalAlpha = k2; x.drawImage(PF[1], -w / 2, -h * 0.62, w, h); x.globalAlpha = 1; } else x.drawImage(img, -w / 2, -h * 0.62, w, h); // ảnh AI vẽ quay trái; có khung bay thì hòa dần khung kế
+    x.scale(-1, 1); const kb = PF && PF[1] && PF[3] > 0.72 ? (PF[3] - 0.72) / 0.28 : 0; // hòa khung kế chỉ ở 28% cuối mỗi khung: liền mạch, không thành bóng đôi
+    if (kb > 0) { const e2 = kb * kb * (3 - 2 * kb); x.globalAlpha = 1 - e2 * 0.5; x.drawImage(img, -w / 2, -h * 0.62, w, h); x.shadowBlur = 0; x.globalAlpha = e2; x.drawImage(PF[1], -w / 2, -h * 0.62, w, h); x.globalAlpha = 1; }
+    else x.drawImage(img, -w / 2, -h * 0.62, w, h); // ảnh AI vẽ quay trái
     if (r >= 1) { // lớp phủ sáng nhấp nháy, càng hiếm càng mạnh
       x.shadowBlur = 0; x.globalCompositeOperation = 'lighter'; x.globalAlpha = (0.04 + r * 0.045) * (0.6 + 0.4 * Math.sin(t * 4)); x.drawImage(img, -w / 2, -h * 0.62, w, h);
       if (r >= 4) { x.globalAlpha = 0.25 + 0.15 * Math.sin(t * 2); x.shadowColor = PET_RCOL[r]; x.shadowBlur = GL * 1.6; x.drawImage(img, -w / 2, -h * 0.62, w, h); }
@@ -189,10 +202,7 @@ drawBattle = function (now) {
   ctx.restore();
 };
 // Thú linh ở màn chính (vẽ sau nhân vật)
-(function petHomeLoop(ts) {
-  try { if (S && curTab === 'home' && $('battle').classList.contains('hidden')) { const p = curPet(); if (p) { const c = $('heroCanvas'), x = c.getContext('2d'); x.setTransform(DPR, 0, 0, DPR, 0, 0); drawPet(x, 72, 100, 30 * (1 + Math.min(p.r, 4) * 0.08), p, ts / 1000, 1); } } } catch (e) { }
-  requestAnimationFrame(petHomeLoop);
-})(0);
+function drawHomePet(ctx, t) { try { const p = curPet(); if (p) drawPet(ctx, 72, 100, 30 * (1 + Math.min(p.r, 4) * 0.08), p, t, 1); } catch (e) { } } // gọi từ homeLoop
 function petCard(p, owned, on) {
   return `<div class="pet ${owned ? '' : 'lock'} ${on ? 'on' : ''}" data-id="${owned ? owned.id : ''}" style="--pc:${PET_RCOL[p.r]}">
     <canvas class="petcv" data-e="${p.e}" data-r="${p.r}" data-sp="${p.sp || ''}" width="90" height="80"></canvas><b>${petName(p)}</b><small class="t${[0, 2, 3, 4, 6, 7][p.r]}">${PET_RAR[p.r]}</small></div>`;

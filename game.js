@@ -1023,7 +1023,7 @@ function renderHome() {
 let homeAnimT = 0;
 let homeLast = 0;
 function homeLoop(ts) {
-  if (ts - homeLast < 32) { requestAnimationFrame(homeLoop); return; } homeLast = ts; // màn chính chỉ cần ~30 khung/giây
+  if (ts - homeLast < 24) { requestAnimationFrame(homeLoop); return; } homeLast = ts; // màn chính ~40 khung/giây: đủ mượt cho thú linh, không nóng máy
   if (curTab === 'home' && $('battle').classList.contains('hidden')) {
     const c = $('heroCanvas'), ctx = hd(c, 360, 330);
     ctx.clearRect(0, 0, 360, 330);
@@ -1033,6 +1033,7 @@ function homeLoop(ts) {
     ctx.fillStyle = '#3a2d62'; ctx.beginPath(); ctx.ellipse(180, 305, 110, 20, 0, 0, Math.PI * 2); ctx.fill();
     const t = ts / 1000;
     drawFighter(ctx, 180, 305, 1.6, lookFromGear(S.gear, S.banner, false, S.outfit), 1, { key: 'home', maxW: 320, t, arm: 0.6 + Math.max(0, Math.sin(t * 0.9)) ** 8 * 0.7 });
+    if (typeof drawHomePet === 'function') drawHomePet(ctx, t); // thú linh vẽ cùng nhịp với nhân vật (không đè 2 lần)
   }
   else if (curTab === 'gear' && $('battle').classList.contains('hidden') && S) { // màn Trang bị: nhân vật cũng thở, vung kiếm nhẹ như ở Nhà chính
     const c = $('gearCanvas'); if (c) { const ctx = hd(c, 200, 260), t = ts / 1000; ctx.clearRect(0, 0, 200, 260);

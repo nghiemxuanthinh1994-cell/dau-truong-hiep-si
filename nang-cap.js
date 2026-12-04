@@ -236,3 +236,17 @@ petModal = function () {
     x = hd(cw, 72, 72); x.clearRect(0, 0, 72, 72); if (w) drawWings(x, w, 36, 38, 58, t); else { x.font = '30px serif'; x.textAlign = 'center'; x.globalAlpha = 0.35; x.fillText('🪽', 36, 48); x.globalAlpha = 1; } };
   requestAnimationFrame(loop);
 })();
+// ===== Sắp lại bố cục: Boss / Ải Boss / Tháp Boss sang tab Boss riêng; Xếp Hạng sang tab Danh vọng; Nhà chính chỉ giữ Thú Linh, Cánh =====
+(function relayout() {
+  const box = $('bossBox'), rank = document.querySelector('#scr-rank'), home2 = document.querySelector('#scr-home .modes2');
+  if (box) for (const id of ['btnBoss', 'btnFarm', 'btnTower']) { const b = $(id); if (b) { b.classList.remove('sm'); b.classList.add('boss-card'); box.appendChild(b); } }
+  const lb = $('btnLb'); if (lb && rank) { lb.classList.remove('sm'); lb.classList.add('rank-lb'); lb.querySelector('small').textContent = 'Lực chiến · Cúp · Cấp · Sát thương Boss · liên server'; rank.insertBefore(lb, rank.querySelector('#leaguePath')); }
+  if (home2) home2.classList.add('two');
+  const sub = { btnBoss: 'Boss Hẹn Giờ', btnFarm: 'Ải Boss', btnTower: 'Tháp Boss' };
+  for (const id in sub) { const b = $(id); if (b) b.querySelector('b').textContent = sub[id]; }
+  const tw = $('btnTower'); if (tw) tw.querySelector('small').textContent = 'Nguyên liệu Cánh & Thú linh';
+  // dòng mô tả Ải Boss để rõ phần thưởng
+  const fb = $('btnFarm'); if (fb && !fb.querySelector('.bdesc')) fb.insertAdjacentHTML('beforeend', '<i class="bdesc">Rơi trang bị theo ải</i>');
+  const bb = $('btnBoss'); if (bb && !bb.querySelector('.bdesc')) bb.insertAdjacentHTML('beforeend', '<i class="bdesc">Mở theo khung giờ · thưởng lớn</i>');
+  if (tw && !tw.querySelector('.bdesc')) tw.insertAdjacentHTML('beforeend', '<i class="bdesc">🪶 Lông Vũ · 🔮 Hồn Thú · 📜 Sách · ✨ Tinh Hoa</i>');
+})();
