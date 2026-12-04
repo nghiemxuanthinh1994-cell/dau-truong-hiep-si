@@ -527,44 +527,47 @@ function wProfile(wi) {
   return (wi.__prof = out);
 }
 function drawWeaponFx0(ctx, wi, ww, wl, rar, t) {
-  if (rar >= 3) { // quầng sáng phía sau, đúng hình và đúng chỗ vũ khí, sáng dần theo độ hiếm
-    const S2 = weaponSil(wi, RCOL[rar]), pw = S2.p * wl;
-    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = (0.45 + (rar - 3) * 0.13) * (0.8 + 0.2 * Math.sin(t * 3.2));
-    ctx.drawImage(S2.c, -ww / 2 - pw, -wl * 0.86 - pw, ww + pw * 2, wl + pw * 2); ctx.restore();
+  // Phát sáng vũ khí từ Sử Thi (tím) trở lên — làm lại: quầng sáng 2 lớp ôm đúng hình + vệt sáng quét dọc lưỡi + hạt sáng bay lên
+  const top = -wl * 0.86, col = RCOL[Math.min(7, rar)], fx = rar >= 3 && !(S && S.noFx);
+  if (rar >= 3) {
+    const S2 = weaponSil(wi, col), pw = S2.p * wl, pul = 0.82 + 0.18 * Math.sin(t * 2.6);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = (0.32 + (rar - 3) * 0.1) * pul; ctx.drawImage(S2.c, -ww / 2 - pw * 1.7, top - pw * 1.7, ww + pw * 3.4, wl + pw * 3.4); // lớp ngoài rộng, mờ
+    ctx.globalAlpha = (0.55 + (rar - 3) * 0.1) * pul; ctx.drawImage(S2.c, -ww / 2 - pw, top - pw, ww + pw * 2, wl + pw * 2); // lớp trong sát thân
+    ctx.restore();
   }
-  ctx.drawImage(wi, -ww / 2, -wl * 0.86, ww, wl);
-  if (rar < 3 || (S && S.noFx)) return; // dưới Sử Thi (tím) hoặc đã tắt hiệu ứng động: không chớp/sét
-  const col = RCOL[rar], top = -wl * 0.86, len = wl * 0.8, prof = wProfile(wi), cxAt = (y) => (prof[Math.max(0, Math.min(39, Math.floor((y - top) / wl * 40)))] - 0.5) * ww;
+  ctx.drawImage(wi, -ww / 2, top, ww, wl);
+  if (!fx) return;
   ctx.save(); ctx.shadowBlur = 0; ctx.globalCompositeOperation = 'lighter';
-  // phủ năng lượng nhấp nháy nhẹ lên thân vũ khí
-  ctx.globalAlpha = 0.08 + 0.07 * Math.sin(t * 5) + rar * 0.025; ctx.drawImage(wi, -ww / 2, top, ww, wl);
-  // LÓE SÁNG: chớp sao nhỏ sắc nét ở một điểm trên lưỡi, chu kỳ ngắn dần theo độ hiếm
-  const per = 2.4 - rar * 0.2, ph = t % per, cyc = Math.floor(t / per);
-  if (ph < 0.26) {
-    const R = zrand(cyc * 131 + rar), k = ph / 0.26, a = Math.sin(k * Math.PI), py = top + len * (0.04 + R() * 0.4), px = cxAt(py), sz = (4 + rar * 1.1) * (0.5 + a);
-    ctx.globalAlpha = a * 0.9; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px - sz * 1.8, py); ctx.lineTo(px + sz * 1.8, py); ctx.moveTo(px, py - sz * 1.8); ctx.lineTo(px, py + sz * 1.8); ctx.stroke();
-    drawStar4(ctx, px, py, sz, col, a);
+  // vệt sáng quét từ chuôi lên mũi, chỉ trong hình vũ khí
+  const per = 2.6 - (rar - 3) * 0.3, k = (t % per) / per;
+  if (k < 0.45) {
+    const sw = weaponSweep(wi, Math.ceil(ww), Math.ceil(wl), k / 0.45, col);
+    ctx.globalAlpha = 0.9; ctx.drawImage(sw, -ww / 2, top, ww, wl);
   }
-  // TIA SÉT NHỎ (từ Huyền Thoại): các tia mảnh bò dọc theo hai mép thân vũ khí, từ chuôi lên mũi, rung nháy liên tục
-  if (rar >= 4) {
-    const E = wEdges(wi), N = E.length, fr = Math.floor(t * 24), nb = rar - 2, segL = 0.16 + rar * 0.01;
-    const edgeX = (y, side) => { const r = Math.max(0, Math.min(N - 1, Math.floor((y - top) / wl * N))), e = E[r]; return e ? (side < 0 ? e[0] : e[1]) * ww - ww / 2 : null; };
-    for (let b = 0; b < nb; b++) {
-      const side = b % 2 ? -1 : 1, head = 1 - ((t * (0.55 + b * 0.07) + b / nb) % 1); // vị trí đầu tia (0 = mũi, 1 = chuôi), chạy dần lên mũi
-      const yA = top + len * Math.max(0, head - segL), yB = top + len * Math.min(1, head), R = zrand(fr * 31 + b * 7 + rar), pts = [];
-      for (let k = 0; k <= 7; k++) { const y = yA + (yB - yA) * k / 7, ex = edgeX(y, side); if (ex == null) continue; pts.push([ex + side * (0.8 + R() * 1.6) + (R() - 0.5) * 2.4, y + (R() - 0.5) * 2]); }
-      if (pts.length < 3) continue;
-      const path = () => { ctx.beginPath(); pts.forEach(([x, y], q) => q ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); };
-      ctx.lineJoin = 'miter'; ctx.shadowColor = col; ctx.shadowBlur = 6;
-      ctx.globalAlpha = 0.55; ctx.strokeStyle = col; ctx.lineWidth = 2.2; path(); ctx.stroke();
-      ctx.shadowBlur = 0; ctx.globalAlpha = 0.95; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.8; path(); ctx.stroke();
-      if (R() < 0.35) { const [hx, hy] = pts[0]; drawStar4(ctx, hx, hy, 2.5 + rar * 0.4, col, 0.9); } // tia đi qua lóe nhẹ
-    }
+  // nền năng lượng nhấp nháy nhẹ trên thân
+  ctx.globalAlpha = 0.06 + (rar - 3) * 0.03 + 0.04 * Math.sin(t * 4); ctx.drawImage(wi, -ww / 2, top, ww, wl);
+  // hạt sáng bay lên quanh lưỡi (nhiều hơn theo độ hiếm)
+  const prof = wProfile(wi), cxAt = (y) => (prof[Math.max(0, Math.min(39, Math.floor((y - top) / wl * 40)))] - 0.5) * ww, n = 3 + (rar - 3) * 3;
+  for (let i = 0; i < n; i++) {
+    const R = zrand(i * 97 + rar * 13), sp = 0.35 + R() * 0.3, f = (t * sp + R()) % 1, y = top + wl * 0.8 * (1 - f), x0 = cxAt(y) + (R() - 0.5) * ww * 0.5 + Math.sin(t * 2 + i) * ww * 0.12;
+    const a = Math.sin(f * Math.PI) * (0.55 + (rar - 3) * 0.1), r = (1 + R() * 1.4) * (1 + (rar - 3) * 0.15);
+    ctx.globalAlpha = a; ctx.fillStyle = i % 3 ? col : '#ffffff'; ctx.beginPath(); ctx.arc(x0, y, r, 0, Math.PI * 2); ctx.fill();
+    if (rar >= 5 && i % 2 === 0) drawStar4(ctx, x0, y, r * 2.2, col, a * 0.8);
   }
-  // vài hạt sao nhỏ lấp lánh dọc lưỡi
-  const n = rar - 1; ctx.globalAlpha = 1;
-  for (let i = 0; i < n; i++) { const kk = (t * 0.4 + i / n) % 1, py = top + len * kk * 0.8, px = cxAt(py) + Math.sin(t * 3 + i * 1.9) * ww * 0.12, tw = Math.max(0, Math.sin(t * 7 + i * 2.3)); if (tw > 0.3) drawStar4(ctx, px, py, 1.8 + rar * 0.4, col, tw); }
+  // Thần Thoại trở lên: chớp sáng mạnh định kỳ ở mũi
+  if (rar >= 6) { const k2 = (t % 1.8) / 1.8; if (k2 < 0.2) { const a = Math.sin(k2 / 0.2 * Math.PI); drawStar4(ctx, cxAt(top + wl * 0.03), top + wl * 0.03, 8 + rar * 1.5, '#ffffff', a); } }
   ctx.restore();
+}
+// vệt sáng quét: vẽ vũ khí vào canvas tạm rồi tô dải gradient (source-atop) để vệt sáng chỉ nằm trên thân vũ khí
+const _sweepC = document.createElement('canvas'), _sweepX = _sweepC.getContext('2d');
+function weaponSweep(wi, w, h, k, col) {
+  if (_sweepC.width !== w || _sweepC.height !== h) { _sweepC.width = w; _sweepC.height = h; }
+  const x = _sweepX; x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, w, h); x.drawImage(wi, 0, 0, w, h);
+  const y = h * (1.1 - k * 1.3), band = h * 0.18, g = x.createLinearGradient(0, y - band, 0, y + band);
+  g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.45, col); g.addColorStop(0.5, '#ffffff'); g.addColorStop(0.55, col); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.globalCompositeOperation = 'source-in'; x.fillStyle = g; x.fillRect(0, 0, w, h); x.globalCompositeOperation = 'source-over';
+  return _sweepC;
 }
 // ===== Rig 2D: cắt ảnh liền khối thành mảnh (tay, chân, thân trên) rồi xoay quanh khớp =====
 // parts: [{r:[u0,v0,u1,v1], p:[pu,pv], a:góc}] theo toạ độ chuẩn hoá của khung (u,v trong 0..1). Phần còn lại vẽ cố định.

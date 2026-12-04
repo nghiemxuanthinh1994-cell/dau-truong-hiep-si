@@ -68,10 +68,14 @@ const _petImg = (fid) => { if (!SPR[fid]) { const im = new Image(); im.src = `${
 for (const id in PET_ANIM) { for (let i = 0; i < PET_ANIM[id].loop; i++) _petImg(`${id}-L${i}`); _petImg(`${id}-${PET_ANIM[id].fire}`); }
 // trả về [ảnh hiện tại, ảnh kế, tỉ lệ hòa] để chuyển khung mượt
 function petFrame(id, t, firing) { const A = PET_ANIM[id]; if (!A) return null; if (firing) { const im = _petImg(`${id}-${A.fire}`); return im ? [im, null, 0] : null; }
-  const ph = t * 6, i = Math.floor(ph) % A.loop, k = ph - Math.floor(ph), a = _petImg(`${id}-L${i}`), b = _petImg(`${id}-L${(i + 1) % A.loop}`); return a ? [a, b, k] : null; }
+  const ph = t * 5.2 + Math.sin(t * 1.15) * 0.6, i = ((Math.floor(ph) % A.loop) + A.loop) % A.loop, k = ph - Math.floor(ph), a = _petImg(`${id}-L${i}`), b = _petImg(`${id}-L${(i + 1) % A.loop}`); return a ? [a, b, k] : null; }
 function drawPet(x, cx, cy, sz, p, t, face, firing) {
   const col = p.sp ? PET_SUPER[p.sp].c : ELEM[p.e].c, r = p.r, bob = Math.sin(t * 2.2 + cx * 0.01) * sz * 0.09, pid = p.sp ? `pet-${p.sp}` : `pet-${p.e}-${r}`, PF = petFrame(pid, t, firing), img = PF ? PF[0] : SPR[pid];
-  x.save(); x.translate(cx, cy + bob);
+  // bay theo quỹ đạo hình số 8 có quán tính: cả con (kể cả đầu) trôi lên xuống, đầu chúc theo hướng bay (lao xuống thì chúi, bay lên thì ngóc)
+  const wv = 1.15, ph0 = t * wv + cx * 0.013, Ax = sz * (PF ? 0.22 : 0.12), Ay = sz * (PF ? 0.16 : 0.09);
+  const ox = Math.sin(ph0) * Ax, oy = Math.sin(2 * ph0) * Ay, vx = Math.cos(ph0) * Ax * wv, vy = 2 * Math.cos(2 * ph0) * Ay * wv;
+  const pitch = Math.atan2(vy, Math.abs(vx) + sz * 0.6) * 0.9 * (firing ? 0.3 : 1);
+  x.save(); x.translate(cx + ox * face, cy + oy);
   // hào quang + hạt bay quanh theo quỹ đạo nghiêng (sau lưng)
   const orbit = (front) => { const n = r * 3; for (let i = 0; i < n; i++) { const a = t * (1.2 + r * 0.15) + i * Math.PI * 2 / n, z = Math.sin(a); if ((z > 0) !== front) continue;
     x.globalCompositeOperation = 'lighter'; x.globalAlpha = 0.5 + z * 0.4; x.fillStyle = i % 2 ? col : '#fff'; x.beginPath(); x.arc(Math.cos(a) * sz * 0.8, Math.sin(a) * sz * 0.22 + sz * 0.05, (1.4 + r * 0.35) * (1 + z * 0.4), 0, Math.PI * 2); x.fill(); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; } };
@@ -79,11 +83,11 @@ function drawPet(x, cx, cy, sz, p, t, face, firing) {
   x.save(); x.globalCompositeOperation = 'lighter'; const g = x.createRadialGradient(0, 0, 2, 0, 0, sz * (0.9 + r * 0.12)); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); x.globalAlpha = pulse * (0.12 + r * 0.11); x.fillStyle = g; x.beginPath(); x.arc(0, 0, sz * (0.9 + r * 0.12), 0, Math.PI * 2); x.fill(); x.restore();
   orbit(false);
   // thân: phồng-xẹp và nghiêng nhẹ như đang bay (giả 3D)
-  const sq = Math.sin(t * 2.2) * 0.04; x.save(); x.scale(face * (1 + sq), 1 - sq); x.rotate(Math.sin(t * 1.3) * 0.06);
+  const sq = Math.sin(2 * ph0) * 0.025; x.save(); x.scale(face * (1 + sq), 1 - sq); x.rotate(pitch); // nghiêng theo vận tốc (đầu dẫn hướng)
   if (img && img.complete && img.naturalWidth) {
     const h = sz * 1.7, w = h * img.naturalWidth / img.naturalHeight, GL = [3, 8, 13, 19, 26, 34][r] * DPR;
     x.shadowColor = r >= 3 ? PET_RCOL[r] : col; x.shadowBlur = GL * (0.8 + 0.2 * Math.sin(t * 3));
-    x.scale(-1, 1); if (PF && PF[1] && PF[2] > 0) { const k2 = PF[2]; x.globalAlpha = 1; x.drawImage(img, -w / 2, -h * 0.62, w, h); x.shadowBlur = 0; x.globalAlpha = k2; x.drawImage(PF[1], -w / 2, -h * 0.62, w, h); x.globalAlpha = 1; } else x.drawImage(img, -w / 2, -h * 0.62, w, h); // ảnh AI vẽ quay trái; có khung bay thì hòa dần khung kế
+    x.scale(-1, 1); if (false && PF && PF[1] && PF[2] > 0) { /* bỏ hòa khung: gây bóng mờ hai lớp */ const k2 = PF[2]; x.globalAlpha = 1; x.drawImage(img, -w / 2, -h * 0.62, w, h); x.shadowBlur = 0; x.globalAlpha = k2; x.drawImage(PF[1], -w / 2, -h * 0.62, w, h); x.globalAlpha = 1; } else x.drawImage(img, -w / 2, -h * 0.62, w, h); // ảnh AI vẽ quay trái; có khung bay thì hòa dần khung kế
     if (r >= 1) { // lớp phủ sáng nhấp nháy, càng hiếm càng mạnh
       x.shadowBlur = 0; x.globalCompositeOperation = 'lighter'; x.globalAlpha = (0.04 + r * 0.045) * (0.6 + 0.4 * Math.sin(t * 4)); x.drawImage(img, -w / 2, -h * 0.62, w, h);
       if (r >= 4) { x.globalAlpha = 0.25 + 0.15 * Math.sin(t * 2); x.shadowColor = PET_RCOL[r]; x.shadowBlur = GL * 1.6; x.drawImage(img, -w / 2, -h * 0.62, w, h); }
