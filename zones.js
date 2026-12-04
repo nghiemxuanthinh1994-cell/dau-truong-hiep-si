@@ -247,12 +247,14 @@ function vnFlag(x, fx, fy, w, h, t, alpha) {
 }
 // Vẽ cảnh: lớp tĩnh (lệch nhẹ theo thời gian tạo chiều sâu) + chuyển động
 const ZBG = {};
+// Độ cao mặt sàn trong từng ảnh nền (tỉ lệ chiều cao ảnh) — nơi nhân vật đặt chân
+const ZONE_FLOOR = { bang: 0.8, bao: 0.8, bien: 0.8, 'dam-doc': 0.82, 'dau-truong': 0.8, 'ham-am': 0.82, 'lau-dai': 0.82, 'nui-lua': 0.82, rung: 0.82, 'sa-mac': 0.82, 'thanh-dia': 0.87 };
 function zoneBg(id) { if (!(id in ZBG)) { const im = new Image(); im.src = `bg-${id}.webp`; ZBG[id] = im; } const im = ZBG[id]; return im.complete && im.naturalWidth ? im : null; }
 function drawZone(x, id, t, st, dpr) {
   const sway = Math.sin(t * 0.25) * 3, bg = zoneBg(id);
   st.img = !!bg;
   if (bg) { // ảnh nền vẽ bằng AI (Gemini) làm lớp đáy, hiệu ứng động phủ lên trên
-    const h = 368 / bg.naturalWidth * bg.naturalHeight, y0 = 640 - h - 10, bx0 = -4 + sway * 0.3, iw = bg.naturalWidth, ih = bg.naturalHeight;
+    const h = 368 / bg.naturalWidth * bg.naturalHeight, y0 = 470 - (ZONE_FLOOR[id] || 0.8) * h, bx0 = -4 + sway * 0.3, iw = bg.naturalWidth, ih = bg.naturalHeight; // mặt sàn của ảnh nền trùng chỗ chân nhân vật (y=470)
     x.drawImage(bg, 0, 0, iw, 4, bx0, y0 - 400, 368, 402); // kéo dải trên cùng lên che phần trời màn hình dài
     x.drawImage(bg, 0, ih - 4, iw, 4, bx0, y0 + h - 2, 368, 400); // kéo dải đáy xuống
     x.drawImage(bg, bx0, y0, 368, h);

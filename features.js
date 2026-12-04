@@ -63,11 +63,14 @@ function curPet() { if (!S || !S.pets || (S.lv || 1) < PET_UNLOCK_LV) return nul
 for (const k in PET_SUPER) { const id = `pet-${k}`; if (!SPR[id]) { const im = new Image(); im.src = `${id}.webp`; SPR[id] = im; } }
 for (const e of PET_ELEMS) for (let r = 0; r < 5; r++) { const id = `pet-${e}-${r}`; if (!SPR[id]) { const im = new Image(); im.src = `${id}.webp`; SPR[id] = im; } }
 // Thú linh có khung chuyển động vẽ bằng Gemini: f0–f2 bay lượn (lặp qua lại), f3 há miệng khi bắn
-const PET_ANIM = { 'pet-hoa-4': 4 };
-for (const id in PET_ANIM) for (let i = 0; i < PET_ANIM[id]; i++) { const fid = `${id}-f${i}`; if (!SPR[fid]) { const im = new Image(); im.src = `${fid}.webp`; SPR[fid] = im; } }
-function petFrame(id, t, firing) { if (!PET_ANIM[id]) return null; const seq = [0, 1, 2, 1], f = firing ? 3 : seq[Math.floor(t * 7) % 4], im = SPR[`${id}-f${f}`]; return im && im.complete && im.naturalWidth ? im : null; }
+const PET_ANIM = { 'pet-hoa-4': { loop: 5, fire: 'f3' } }; // L0..L4: vòng bay uốn lượn (Gemini Pro), f3: há miệng khi bắn
+const _petImg = (fid) => { if (!SPR[fid]) { const im = new Image(); im.src = `${fid}.webp`; SPR[fid] = im; } const im = SPR[fid]; return im.complete && im.naturalWidth ? im : null; };
+for (const id in PET_ANIM) { for (let i = 0; i < PET_ANIM[id].loop; i++) _petImg(`${id}-L${i}`); _petImg(`${id}-${PET_ANIM[id].fire}`); }
+// trả về [ảnh hiện tại, ảnh kế, tỉ lệ hòa] để chuyển khung mượt
+function petFrame(id, t, firing) { const A = PET_ANIM[id]; if (!A) return null; if (firing) { const im = _petImg(`${id}-${A.fire}`); return im ? [im, null, 0] : null; }
+  const ph = t * 6, i = Math.floor(ph) % A.loop, k = ph - Math.floor(ph), a = _petImg(`${id}-L${i}`), b = _petImg(`${id}-L${(i + 1) % A.loop}`); return a ? [a, b, k] : null; }
 function drawPet(x, cx, cy, sz, p, t, face, firing) {
-  const col = p.sp ? PET_SUPER[p.sp].c : ELEM[p.e].c, r = p.r, bob = Math.sin(t * 2.2 + cx * 0.01) * sz * 0.09, pid = p.sp ? `pet-${p.sp}` : `pet-${p.e}-${r}`, img = petFrame(pid, t, firing) || SPR[pid];
+  const col = p.sp ? PET_SUPER[p.sp].c : ELEM[p.e].c, r = p.r, bob = Math.sin(t * 2.2 + cx * 0.01) * sz * 0.09, pid = p.sp ? `pet-${p.sp}` : `pet-${p.e}-${r}`, PF = petFrame(pid, t, firing), img = PF ? PF[0] : SPR[pid];
   x.save(); x.translate(cx, cy + bob);
   // hào quang + hạt bay quanh theo quỹ đạo nghiêng (sau lưng)
   const orbit = (front) => { const n = r * 3; for (let i = 0; i < n; i++) { const a = t * (1.2 + r * 0.15) + i * Math.PI * 2 / n, z = Math.sin(a); if ((z > 0) !== front) continue;
@@ -80,7 +83,7 @@ function drawPet(x, cx, cy, sz, p, t, face, firing) {
   if (img && img.complete && img.naturalWidth) {
     const h = sz * 1.7, w = h * img.naturalWidth / img.naturalHeight, GL = [3, 8, 13, 19, 26, 34][r] * DPR;
     x.shadowColor = r >= 3 ? PET_RCOL[r] : col; x.shadowBlur = GL * (0.8 + 0.2 * Math.sin(t * 3));
-    x.scale(-1, 1); x.drawImage(img, -w / 2, -h * 0.62, w, h); // ảnh AI vẽ quay trái
+    x.scale(-1, 1); if (PF && PF[1] && PF[2] > 0) { const k2 = PF[2]; x.globalAlpha = 1; x.drawImage(img, -w / 2, -h * 0.62, w, h); x.shadowBlur = 0; x.globalAlpha = k2; x.drawImage(PF[1], -w / 2, -h * 0.62, w, h); x.globalAlpha = 1; } else x.drawImage(img, -w / 2, -h * 0.62, w, h); // ảnh AI vẽ quay trái; có khung bay thì hòa dần khung kế
     if (r >= 1) { // lớp phủ sáng nhấp nháy, càng hiếm càng mạnh
       x.shadowBlur = 0; x.globalCompositeOperation = 'lighter'; x.globalAlpha = (0.04 + r * 0.045) * (0.6 + 0.4 * Math.sin(t * 4)); x.drawImage(img, -w / 2, -h * 0.62, w, h);
       if (r >= 4) { x.globalAlpha = 0.25 + 0.15 * Math.sin(t * 2); x.shadowColor = PET_RCOL[r]; x.shadowBlur = GL * 1.6; x.drawImage(img, -w / 2, -h * 0.62, w, h); }
