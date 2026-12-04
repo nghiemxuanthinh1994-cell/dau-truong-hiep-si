@@ -233,6 +233,7 @@ const WPN_SPR = { sword: 'vk-kiem', great: 'vk-dai-kiem', axe: 'vk-riu', mace: '
   halberd: 'vk-kich', scythe: 'vk-luoi-hai', trident: 'vk-dinh-ba', staff: 'vk-truong', dual: 'vk-loan-dao2' };
 const WPN_LEN = { sword: 0.74, great: 0.95, axe: 0.7, mace: 0.66, hammer: 0.78, spear: 1.05, halberd: 1.05, scythe: 1.0, trident: 1.0, staff: 0.95, dual: 0.82 };
 const SHIELD_SPR = ['khien-1', 'khien-2', 'khien-3', 'khien-4', 'khien-5', 'khien-6', 'khien-7', 'khien-8'];
+const FX_ANIM = { 'fx-lua': 4 }; // hiệu ứng skill có khung vẽ bằng Gemini (f0..fN): nhóm lửa → chém → bùng nổ → tàn lửa
 const FX_SPR = { fire: 'fx-lua', ice: 'fx-bang', thunder: 'fx-set', poison: 'fx-doc', whirl: 'fx-gio', heal: 'fx-thanh-quang', leech: 'fx-bong-toi', guard: 'fx-bang', wave: 'fx-nuoc' };
 const ready = (id) => SPR[id] && SPR[id].complete && SPR[id].naturalWidth > 0;
 // Nạp ảnh + bản bóng trắng (để nháy khi trúng đòn)
@@ -242,7 +243,7 @@ const MON_ANIM = { 'oni-samurai': { k: 1.147, ax: 0.491 } };
 function monFrameId(id, arm) { if (!MON_ANIM[id]) return null; const f = arm < -0.6 ? 1 : arm > 1.3 ? 2 : arm > 0.85 ? 3 : 0; const fid = `${id}-f${f}`; return ready(fid) ? fid : null; }
 function loadSprites() {
   const fx = new Set(Object.values(FX_SPR));
-  for (const id of [...new Set([...HERO_SPR, ...MONSTERS.map(m => m.id), ...Object.keys(MON_ANIM).flatMap(k => [0, 1, 2, 3].map(i => `${k}-f${i}`)), ...OUTFITS.map(o => o.spr), ...BODY_SPR, ...BALD_SPR, ...HELM_SPR, ...BOOT_SPR, ...PAUL_SPR, ...Object.values(WPN_SPR), ...Object.values(WPN_SPR).flatMap(b => [1, 2, 3, 4, 5, 6, 7, 8].map(k => `${b}-${k}`)), ...SHIELD_SPR, ...LOP_IDS, ...fx])]) {
+  for (const id of [...new Set([...HERO_SPR, ...MONSTERS.map(m => m.id), ...Object.keys(FX_ANIM).flatMap(k => Array.from({ length: FX_ANIM[k] }, (_, i) => `${k}-f${i}`)), ...Object.keys(MON_ANIM).flatMap(k => [0, 1, 2, 3].map(i => `${k}-f${i}`)), ...OUTFITS.map(o => o.spr), ...BODY_SPR, ...BALD_SPR, ...HELM_SPR, ...BOOT_SPR, ...PAUL_SPR, ...Object.values(WPN_SPR), ...Object.values(WPN_SPR).flatMap(b => [1, 2, 3, 4, 5, 6, 7, 8].map(k => `${b}-${k}`)), ...SHIELD_SPR, ...LOP_IDS, ...fx])]) {
     const im = new Image();
     im.onload = () => {
       const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
@@ -1534,6 +1535,10 @@ function drawBattle(now) {
       const g2 = ctx.createRadialGradient(px, py, 0, px, py, r * 1.6); g2.addColorStop(0, '#ffffff'); g2.addColorStop(0.35, p.c); g2.addColorStop(1, 'rgba(0,0,0,0)'); ctx.globalAlpha = 1; ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(px, py, r * 1.6, 0, Math.PI * 2); ctx.fill();
       if (k < 0.2) { ctx.globalAlpha = 1 - k / 0.2; ctx.strokeStyle = p.c; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x0, p.y + oy, 8 + k * 120, 0, Math.PI * 2); ctx.stroke(); } // vòng nén ở lòng bàn tay
       ctx.restore(); ctx.globalAlpha = 1; continue;
+    }
+    if (p.kind === 'img' && FX_ANIM[p.id]) {
+      const k = 1 - p.life / p.max, n = FX_ANIM[p.id], im = SPR[`${p.id}-f${Math.min(n - 1, Math.floor(k * n))}`];
+      if (im && im.complete && im.naturalWidth) { const s2 = 175 * (p.sc || 1); ctx.save(); ctx.globalAlpha = k > 0.85 ? (1 - k) / 0.15 : 1; ctx.translate(p.x, p.y + oy); if (p.flip) ctx.scale(-1, 1); ctx.drawImage(im, -s2 / 2, -s2 / 2, s2, s2); ctx.restore(); ctx.globalAlpha = 1; continue; }
     }
     if (p.kind === 'img') {
       const k = 1 - p.life / p.max, im = SPR[p.id], s2 = 140 * (p.sc || 1) * (0.6 + k * 0.6), w2 = s2 * im.naturalWidth / im.naturalHeight;

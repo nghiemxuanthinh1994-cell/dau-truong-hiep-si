@@ -62,8 +62,12 @@ function curPet() { if (!S || !S.pets || (S.lv || 1) < PET_UNLOCK_LV) return nul
 // ảnh AI (pet-<hệ>-<bậc>.webp) nếu có, không thì vẽ bằng mã
 for (const k in PET_SUPER) { const id = `pet-${k}`; if (!SPR[id]) { const im = new Image(); im.src = `${id}.webp`; SPR[id] = im; } }
 for (const e of PET_ELEMS) for (let r = 0; r < 5; r++) { const id = `pet-${e}-${r}`; if (!SPR[id]) { const im = new Image(); im.src = `${id}.webp`; SPR[id] = im; } }
-function drawPet(x, cx, cy, sz, p, t, face) {
-  const col = p.sp ? PET_SUPER[p.sp].c : ELEM[p.e].c, r = p.r, bob = Math.sin(t * 2.2 + cx * 0.01) * sz * 0.09, img = SPR[p.sp ? `pet-${p.sp}` : `pet-${p.e}-${r}`];
+// Thú linh có khung chuyển động vẽ bằng Gemini: f0–f2 bay lượn (lặp qua lại), f3 há miệng khi bắn
+const PET_ANIM = { 'pet-hoa-4': 4 };
+for (const id in PET_ANIM) for (let i = 0; i < PET_ANIM[id]; i++) { const fid = `${id}-f${i}`; if (!SPR[fid]) { const im = new Image(); im.src = `${fid}.webp`; SPR[fid] = im; } }
+function petFrame(id, t, firing) { if (!PET_ANIM[id]) return null; const seq = [0, 1, 2, 1], f = firing ? 3 : seq[Math.floor(t * 7) % 4], im = SPR[`${id}-f${f}`]; return im && im.complete && im.naturalWidth ? im : null; }
+function drawPet(x, cx, cy, sz, p, t, face, firing) {
+  const col = p.sp ? PET_SUPER[p.sp].c : ELEM[p.e].c, r = p.r, bob = Math.sin(t * 2.2 + cx * 0.01) * sz * 0.09, pid = p.sp ? `pet-${p.sp}` : `pet-${p.e}-${r}`, img = petFrame(pid, t, firing) || SPR[pid];
   x.save(); x.translate(cx, cy + bob);
   // hào quang + hạt bay quanh theo quỹ đạo nghiêng (sau lưng)
   const orbit = (front) => { const n = r * 3; for (let i = 0; i < n; i++) { const a = t * (1.2 + r * 0.15) + i * Math.PI * 2 / n, z = Math.sin(a); if ((z > 0) !== front) continue;
@@ -161,7 +165,7 @@ drawBattle = function (now) {
   ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.translate(0, Math.round((BH - 640) * 0.62));
   const fsc = Math.pow(BH / 640, 0.7);
   const petPos = (F) => [F.x + (F.side < 0 ? -38 : 38) * fsc + (F.side < 0 ? 1 : -1) * F.lunge * 20, 470 - 194 * fsc]; // bay sau lưng, ngang vai
-  for (const F of [A, B.O]) if (F.pet && !F.dead) { const [px, py] = petPos(F); drawPet(ctx, px, py, 28 * fsc * (1 + Math.min(F.pet.r, 4) * 0.07), F.pet, t, F.side < 0 ? 1 : -1); }
+  for (const F of [A, B.O]) if (F.pet && !F.dead) { const [px, py] = petPos(F); drawPet(ctx, px, py, 28 * fsc * (1 + Math.min(F.pet.r, 4) * 0.07), F.pet, t, F.side < 0 ? 1 : -1, (B.petShots || []).some(s => s.from === F.side && s.t < 220)); }
   for (const s of (B.petShots || [])) {
     const F = s.from === A.side ? A : B.O, T = F === A ? B.O : A; if (!F.pet) { s.done = true; continue; }
     const [px, py] = petPos(F); s.t += 16; const k = Math.min(1, s.t / 320), tx = T.x, ty = 470 - 110 * fsc;
