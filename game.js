@@ -233,7 +233,7 @@ const WPN_SPR = { sword: 'vk-kiem', great: 'vk-dai-kiem', axe: 'vk-riu', mace: '
   halberd: 'vk-kich', scythe: 'vk-luoi-hai', trident: 'vk-dinh-ba', staff: 'vk-truong', dual: 'vk-loan-dao2' };
 const WPN_LEN = { sword: 0.74, great: 0.95, axe: 0.7, mace: 0.66, hammer: 0.78, spear: 1.05, halberd: 1.05, scythe: 1.0, trident: 1.0, staff: 0.95, dual: 0.82 };
 const SHIELD_SPR = ['khien-1', 'khien-2', 'khien-3', 'khien-4', 'khien-5', 'khien-6', 'khien-7', 'khien-8'];
-const FX_ANIM = { 'fx-lua': 4 }; // hiệu ứng skill có khung vẽ bằng Gemini (f0..fN): nhóm lửa → chém → bùng nổ → tàn lửa
+const FX_ANIM = { 'fx-bang': 4, 'fx-doc': 4, 'fx-gio': 4, 'fx-lua': 4, 'fx-set': 4 }; // hiệu ứng skill có khung vẽ bằng Gemini (f0..fN): nhóm lửa → chém → bùng nổ → tàn lửa
 const FX_SPR = { fire: 'fx-lua', ice: 'fx-bang', thunder: 'fx-set', poison: 'fx-doc', whirl: 'fx-gio', heal: 'fx-thanh-quang', leech: 'fx-bong-toi', guard: 'fx-bang', wave: 'fx-nuoc' };
 const ready = (id) => SPR[id] && SPR[id].complete && SPR[id].naturalWidth > 0;
 // Nạp ảnh + bản bóng trắng (để nháy khi trúng đòn)
@@ -1033,6 +1033,10 @@ function homeLoop(ts) {
     ctx.fillStyle = '#3a2d62'; ctx.beginPath(); ctx.ellipse(180, 305, 110, 20, 0, 0, Math.PI * 2); ctx.fill();
     const t = ts / 1000;
     drawFighter(ctx, 180, 305, 1.6, lookFromGear(S.gear, S.banner, false, S.outfit), 1, { key: 'home', maxW: 320, t, arm: 0.6 + Math.max(0, Math.sin(t * 0.9)) ** 8 * 0.7 });
+  }
+  else if (curTab === 'gear' && $('battle').classList.contains('hidden') && S) { // màn Trang bị: nhân vật cũng thở, vung kiếm nhẹ như ở Nhà chính
+    const c = $('gearCanvas'); if (c) { const ctx = hd(c, 200, 260), t = ts / 1000; ctx.clearRect(0, 0, 200, 260);
+      drawFighter(ctx, 100, 250, 1.4, lookFromGear(S.gear, S.banner, false, S.outfit), 1, { key: 'gear', maxW: 196, t, arm: 0.6 + Math.max(0, Math.sin(t * 0.9)) ** 8 * 0.7 }); }
   }
   requestAnimationFrame(homeLoop);
 }
