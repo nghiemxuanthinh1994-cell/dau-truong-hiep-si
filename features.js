@@ -64,7 +64,7 @@ function curPet() { if (!S || !S.pets || (S.lv || 1) < PET_UNLOCK_LV) return nul
 for (const k in PET_SUPER) { const id = `pet-${k}`; if (!SPR[id]) { const im = new Image(); im.src = `${id}.webp`; SPR[id] = im; } }
 for (const e of PET_ELEMS) for (let r = 0; r < 5; r++) { const id = `pet-${e}-${r}`; if (!SPR[id]) { const im = new Image(); im.src = `${id}.webp`; SPR[id] = im; } }
 // Thú linh có khung chuyển động vẽ bằng Gemini: f0–f2 bay lượn (lặp qua lại), f3 há miệng khi bắn
-const PET_ANIM = { 'pet-am-0': { loop: 5 }, 'pet-am-1': { loop: 8 }, 'pet-am-2': { loop: 6 }, 'pet-am-3': { loop: 7 }, 'pet-am-4': { loop: 6 }, 'pet-bang-0': { loop: 6 }, 'pet-bang-1': { loop: 7 }, 'pet-bang-2': { loop: 6 }, 'pet-bang-3': { loop: 4 }, 'pet-bang-4': { loop: 6 }, 'pet-dia-nguc': { loop: 6 }, 'pet-hoa-0': { loop: 6 }, 'pet-hoa-1': { loop: 7 }, 'pet-hoa-2': { loop: 6 }, 'pet-hoa-3': { loop: 6 }, 'pet-hoa-4': { loop: 5, fire: 'f3' }, 'pet-loi-0': { loop: 6 }, 'pet-loi-1': { loop: 6 }, 'pet-loi-2': { loop: 6 }, 'pet-loi-3': { loop: 6 }, 'pet-loi-4': { loop: 4 }, 'pet-moc-0': { loop: 6 }, 'pet-moc-1': { loop: 6 }, 'pet-moc-2': { loop: 8 }, 'pet-moc-3': { loop: 6 }, 'pet-moc-4': { loop: 6 }, 'pet-sieu-than': { loop: 4 } }; // L0..L4: vòng bay uốn lượn (Gemini Pro), f3: há miệng khi bắn
+const PET_ANIM = { 'pet-am-0': { loop: 5 }, 'pet-am-1': { loop: 8 }, 'pet-am-2': { loop: 6 }, 'pet-am-3': { loop: 7 }, 'pet-am-4': { loop: 6 }, 'pet-bang-0': { loop: 6 }, 'pet-bang-1': { loop: 7 }, 'pet-bang-2': { loop: 6 }, 'pet-bang-3': { loop: 4 }, 'pet-bang-4': { loop: 6 }, 'pet-dia-nguc': { loop: 6 }, 'pet-hoa-0': { loop: 6 }, 'pet-hoa-1': { loop: 7 }, 'pet-hoa-2': { loop: 6 }, 'pet-hoa-3': { loop: 7 }, 'pet-hoa-4': { loop: 5, fire: 'f3' }, 'pet-loi-0': { loop: 6 }, 'pet-loi-1': { loop: 6 }, 'pet-loi-2': { loop: 6 }, 'pet-loi-3': { loop: 6 }, 'pet-loi-4': { loop: 4 }, 'pet-moc-0': { loop: 6 }, 'pet-moc-1': { loop: 6 }, 'pet-moc-2': { loop: 8 }, 'pet-moc-3': { loop: 6 }, 'pet-moc-4': { loop: 6 }, 'pet-sieu-than': { loop: 4 } }; // L0..L4: vòng bay uốn lượn (Gemini Pro), f3: há miệng khi bắn
 const _petImg = (fid) => { if (!SPR[fid]) { const im = new Image(); im.src = `${fid}.webp`; SPR[fid] = im; } const im = SPR[fid]; return im.complete && im.naturalWidth ? im : null; };
 /* khung thú linh tải khi con đó xuất hiện (petFrame gọi _petImg), không tải sẵn hết */
 // trả về [ảnh hiện tại, ảnh kế, tỉ lệ hòa] để chuyển khung mượt
@@ -165,7 +165,7 @@ const _doAction = doAction;
 doAction = function (actor, tgt, fast) {
   _doAction(actor, tgt, fast);
   if (!B || !actor.pet || actor.hp <= 0 || tgt.hp <= 0) return;
-  const p0 = actor.pet; actor.petN = (actor.petN || 0) + 1 + (Math.random() * 100 < psk(p0, 'nhanh') ? 1 : 0); if (actor.petN < 3) return; actor.petN = 0; // Nhanh Nhẹn: có lúc tích 2 nhịp
+  const p0 = actor.pet, nh = Math.random() * 100 < psk(p0, 'nhanh'); if (nh && !fast) (typeof pskFx === 'function' ? pskFx : () => {})('nhanh', actor, tgt); actor.petN = (actor.petN || 0) + 1 + (nh ? 1 : 0); if (actor.petN < 3) return; actor.petN = 0; // Nhanh Nhẹn: có lúc tích 2 nhịp
   const p = actor.pet, PC = p.sp ? PET_SUPER[p.sp].c : ELEM[p.e].c, em = elemMult(p.e, tgt.elem), dmg = Math.round(actor.atk * PET_DMG[p.r] * petLvMul(p) * em * rnd(0.9, 1.1) * (1 + psk(p, 'cuong') / 100));
   const hit = () => {
     if (!B) return; tgt.hp -= dmg;
@@ -173,14 +173,15 @@ doAction = function (actor, tgt, fast) {
     if (p.sp === 'sieu-than') actor.hp = Math.min(actor.maxHp, actor.hp + Math.round(actor.atk * 0.6)); if (p.sp === 'dia-nguc') tgt.burn = Math.max(tgt.burn, 3);
     if (p.e === 'moc') actor.hp = Math.min(actor.maxHp, actor.hp + Math.round(actor.atk * 0.4)); if (p.e === 'am') actor.hp = Math.min(actor.maxHp, actor.hp + Math.round(dmg * 0.3));
     const hut = psk(p, 'hut'); if (hut) actor.hp = Math.min(actor.maxHp, actor.hp + Math.round(dmg * hut / 100)); // Hút Hồn
-    if (Math.random() * 100 < psk(p, 'choang')) tgt.stun = true; // Chấn Hồn
+    const stn = Math.random() * 100 < psk(p, 'choang'); if (stn) tgt.stun = true; // Chấn Hồn
+    if (!fast) { const F = (typeof pskFx === 'function' ? pskFx : () => {}); F('cuong', actor, tgt); if (hut) F('hut', actor, tgt); if (stn) F('choang', actor, tgt); F('dot', actor, tgt); } // hiệu ứng kỹ năng (nang-cap.js), chỉ hiện khi đúng kỹ năng
     const dot = psk(p, 'dot'); if (dot) { tgt.burnStk = tgt.burn > 0 ? Math.min(3, (tgt.burnStk || 1) + 1) : 1; tgt.burnAtk = Math.round(actor.atk * dot / 100); tgt.burn = 3; } // Hỏa Ấn
     tryRevive(tgt, !fast);
     if (!fast) { addText(tgt, (p.sp ? '✦ ' : em > 1 ? 'KHẮC HỆ ' : '') + '-' + dmg, PC, em > 1 || !!p.sp); burst(tgt, PC, p.sp ? 30 : 14); tgt.flash = 0.7; }
   };
   if (fast) { hit(); if (Math.random() * 100 < psk(p, 'lien')) hit(); return; }
   B.petShots = B.petShots || []; B.petShots.push({ t: 0, from: actor.side, col: PC, big: !!p.sp, hit, done: false });
-  if (Math.random() * 100 < psk(p, 'lien')) B.petShots.push({ t: -180, from: actor.side, col: PC, big: false, hit, done: false }); // Liên Kích: bắn thêm phát nữa
+  if (Math.random() * 100 < psk(p, 'lien')) { B.petShots.push({ t: -180, from: actor.side, col: PC, big: false, hit, done: false }); (typeof pskFx === 'function' ? pskFx : () => {})('lien', actor, tgt); } // Liên Kích: bắn thêm phát nữa
 };
 // Vẽ thú linh + cầu năng lượng trong trận
 const _drawBattle = drawBattle;

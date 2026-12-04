@@ -233,7 +233,7 @@ const WPN_SPR = { sword: 'vk-kiem', great: 'vk-dai-kiem', axe: 'vk-riu', mace: '
   halberd: 'vk-kich', scythe: 'vk-luoi-hai', trident: 'vk-dinh-ba', staff: 'vk-truong', dual: 'vk-loan-dao2' };
 const WPN_LEN = { sword: 0.74, great: 0.95, axe: 0.7, mace: 0.66, hammer: 0.78, spear: 1.05, halberd: 1.05, scythe: 1.0, trident: 1.0, staff: 0.95, dual: 0.82 };
 const SHIELD_SPR = ['khien-1', 'khien-2', 'khien-3', 'khien-4', 'khien-5', 'khien-6', 'khien-7', 'khien-8'];
-const FX_ANIM = { 'fx-bang': 4, 'fx-bong-toi': 4, 'fx-doc': 4, 'fx-gio': 4, 'fx-lua': 4, 'fx-nuoc': 4, 'fx-set': 4, 'fx-thanh-quang': 3 }; // hiệu ứng skill có khung vẽ bằng Gemini (f0..fN): nhóm lửa → chém → bùng nổ → tàn lửa
+const FX_ANIM = { 'fx-bang': 4, 'fx-bong-toi': 4, 'fx-doc': 4, 'fx-gio': 4, 'fx-lua': 4, 'fx-nuoc': 4, 'fx-set': 4, 'fx-thanh-quang': 4 }; // hiệu ứng skill có khung vẽ bằng Gemini (f0..fN): nhóm lửa → chém → bùng nổ → tàn lửa
 const FX_SPR = { fire: 'fx-lua', ice: 'fx-bang', thunder: 'fx-set', poison: 'fx-doc', whirl: 'fx-gio', heal: 'fx-thanh-quang', leech: 'fx-bong-toi', guard: 'fx-bang', wave: 'fx-nuoc' };
 const ready = (id) => SPR[id] && SPR[id].complete && SPR[id].naturalWidth > 0;
 // Nạp ảnh + bản bóng trắng (để nháy khi trúng đòn)
@@ -1546,7 +1546,7 @@ function drawBattle(now) {
     }
     if (p.kind === 'img' && FX_ANIM[p.id]) {
       const k = 1 - p.life / p.max, n = FX_ANIM[p.id], im = SPR[`${p.id}-f${Math.min(n - 1, Math.floor(k * n))}`];
-      if (im && im.complete && im.naturalWidth) { const s2 = 175 * (p.sc || 1); ctx.save(); ctx.globalAlpha = k > 0.85 ? (1 - k) / 0.15 : 1; ctx.translate(p.x, p.y + oy); if (p.flip) ctx.scale(-1, 1); ctx.drawImage(im, -s2 / 2, -s2 / 2, s2, s2); ctx.restore(); ctx.globalAlpha = 1; continue; }
+      if (im && im.complete && im.naturalWidth) { const s2 = 175 * (p.sc || 1); ctx.save(); ctx.globalAlpha = k > 0.85 ? (1 - k) / 0.15 : 1; ctx.translate(Math.max(s2 * 0.46, Math.min(360 - s2 * 0.46, p.x)), Math.max(s2 * 0.46, p.y + oy)); /* luôn nằm trọn trong màn hình, không bị mép cắt */ if (p.flip) ctx.scale(-1, 1); ctx.drawImage(im, -s2 / 2, -s2 / 2, s2, s2); ctx.restore(); ctx.globalAlpha = 1; continue; }
     }
     if (p.kind === 'img') {
       const k = 1 - p.life / p.max, im = SPR[p.id], s2 = 140 * (p.sc || 1) * (0.6 + k * 0.6), w2 = s2 * im.naturalWidth / im.naturalHeight;

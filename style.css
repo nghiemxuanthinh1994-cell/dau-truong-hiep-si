@@ -367,3 +367,5 @@ html,body,#app{overflow-x:hidden}
 .mode.rank-lb{display:grid;grid-template-columns:50px 1fr;grid-template-rows:auto auto;column-gap:12px;align-items:center;width:100%;text-align:left;padding:10px 14px;margin:6px 0 10px}
 .mode.rank-lb .ic{grid-row:1/3}
 .mode.rank-lb .ic{font-size:32px}.mode.rank-lb .ic .ic-img{width:44px;height:44px}.mode.rank-lb b{font-size:16px;display:block}.mode.rank-lb small{font-size:11.5px}
+.pskcv{display:block;width:100%;max-width:300px;height:auto;aspect-ratio:300/120;margin:0 auto 6px;background:radial-gradient(ellipse at 50% 70%,rgba(255,255,255,.06),transparent 70%);border-radius:8px}
+.upskill .fit{color:#7dff9a;font-weight:700}

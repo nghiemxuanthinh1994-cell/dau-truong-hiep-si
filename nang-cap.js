@@ -32,7 +32,7 @@ const PSK = {
   giap: { n: 'Kiên Giáp', ic: '🛡', d: v => `Chủ nhân +${v}% máu`, v: [4, 7, 10, 14, 19, 25] },
 };
 const PSK_IDS = Object.keys(PSK);
-function petSkill(p) { if (!p) return null; if (!p.sk || !PSK[p.sk.id]) p.sk = { id: pick(PSK_IDS), q: p.sp ? 2 : 0 }; return p.sk; }
+let petSkill = function (p) { if (!p) return null; if (!p.sk || !PSK[p.sk.id]) p.sk = { id: pick(PSK_IDS), q: p.sp ? 2 : 0 }; return p.sk; };
 function petSkVal(p, id) { const k = petSkill(p); return k && k.id === id ? PSK[id].v[k.q] : 0; }
 const skHTML = (k) => `<b style="color:${PET_RCOL[k.q]}">${PSK[k.id].ic} ${PSK[k.id].n}</b> <small class="t${[0, 2, 3, 4, 6, 7][k.q]}">${PET_RAR[k.q]}</small>`;
 
@@ -75,7 +75,7 @@ function upAct(kind, act) {
     if (act === 'rank') { const c = petRankCost(p); if (p.sp || (p.star || 0) < 5 || p.r >= 4 || !has(c)) return;
       if (S.pets.some(q => q !== p && !q.sp && q.e === p.e && q.r === p.r + 1)) return toast('Bạn đã có thú linh bậc kế tiếp này rồi');
       pay(c); p.r++; p.star = 0; sfx('win'); toast(`Tiến giai: ${petName(p)}!`); }
-    if (act === 'roll') { const c = skRollCost(), k = petSkill(p); if (!has(c)) return; pay(c); const old = k.id; k.id = pick(PSK_IDS.filter(x => x !== old)); sfx('chest'); toast(`Kỹ năng mới: ${PSK[k.id].ic} ${PSK[k.id].n}`); }
+    if (act === 'roll') { const c = skRollCost(), k = petSkill(p); if (!has(c)) return; pay(c); const old = k.id; k.id = (typeof pickSkill === 'function' ? pickSkill(p, old) : pick(PSK_IDS.filter(x => x !== old))); sfx('chest'); toast(`Tẩy luyện: ${PSK[k.id].ic} ${PSK[k.id].n}`); }
     if (act === 'skup') { const k = petSkill(p), c = skUpCost(k); if (k.q >= SQ_MAX || !has(c)) return; pay(c);
       if (tryRoll(SQ_RATE[k.q])) { k.q++; sfx('win'); toast(`Kỹ năng lên phẩm ${PET_RAR[k.q]}!`); } else { sfx('lose'); toast(`Nâng phẩm thất bại (${SQ_RATE[k.q]}%) · mất nguyên liệu`); } }
   }
@@ -125,7 +125,7 @@ function petForgeHTML() {
       ${upBtn('skup', k.q >= SQ_MAX ? 'Phẩm tối đa' : `Nâng phẩm kỹ năng · ${SQ_RATE[k.q]}%`, k.q >= SQ_MAX ? '' : costStr(uc), k.q < SQ_MAX && has(uc), 'star')}
     </div>
     <details class="upall"><summary>Danh sách ${PSK_IDS.length} kỹ năng</summary>${PSK_IDS.map(id => `<p><b>${PSK[id].ic} ${PSK[id].n}</b>: ${PSK[id].d(`${PSK[id].v[0]}→${PSK[id].v[SQ_MAX]}`)}</p>`).join('')}</details>
-    <p class="hint">Mỗi sao +10% sức mạnh thú linh. Tiến giai cần 5★: lên bậc kế tiếp (giữ cấp và kỹ năng, sao về 0). Đổi kỹ năng ra ngẫu nhiên kỹ năng khác, giữ nguyên phẩm.</p>
+    <p class="hint">Mỗi sao +10% sức mạnh thú linh. Tiến giai cần 5★: lên bậc kế tiếp (giữ cấp và kỹ năng, sao về 0). Tẩy luyện ra kỹ năng mới, giữ nguyên phẩm, ưu tiên kỹ năng hợp hệ và loài (dấu ✓ hợp loài). Phẩm càng cao hiệu ứng càng lớn, càng sáng.</p>
     <button class="btn" id="fPet">Đổi thú linh khác</button>`;
 }
 let upLoopOn = false;
@@ -250,3 +250,82 @@ petModal = function () {
   const bb = $('btnBoss'); if (bb && !bb.querySelector('.bdesc')) bb.insertAdjacentHTML('beforeend', '<i class="bdesc">Mở theo khung giờ · thưởng lớn</i>');
   if (tw && !tw.querySelector('.bdesc')) tw.insertAdjacentHTML('beforeend', '<i class="bdesc">🪶 Lông Vũ · 🔮 Hồn Thú · 📜 Sách · ✨ Tinh Hoa</i>');
 })();
+
+// ================== TẨY LUYỆN: kỹ năng hợp hệ và loài ==================
+// trọng số: mọi kỹ năng 1, hợp hệ +4, hợp loài +3 → tẩy luyện ra kỹ năng hợp con vật nhiều hơn
+const PSK_EL = { hoa: ['dot', 'cuong', 'pha'], bang: ['choang', 'giap', 'nhanh'], loi: ['lien', 'choang', 'nhanh'], moc: ['hut', 'giap', 'pha'], am: ['hut', 'cuong', 'lien'], quang: ['giap', 'hut', 'pha'] };
+const PSK_SP = { 0: ['nhanh', 'hut'], 1: ['lien', 'nhanh'], 2: ['cuong', 'pha'], 3: ['dot', 'hut'], 4: ['giap', 'pha', 'choang'], 'sieu-than': ['giap', 'hut', 'pha'], 'dia-nguc': ['dot', 'cuong', 'hut'] };
+function pskWeights(p, except) {
+  const el = PSK_EL[p.e] || [], spc = PSK_SP[p.sp || p.r] || [];
+  return PSK_IDS.filter(id => id !== except).map(id => [id, 1 + (el.includes(id) ? 4 : 0) + (spc.includes(id) ? 3 : 0)]);
+}
+function pickSkill(p, except) { const w = pskWeights(p, except), tot = w.reduce((a, b) => a + b[1], 0); let r = Math.random() * tot; for (const [id, x] of w) { r -= x; if (r <= 0) return id; } return w[0][0]; }
+const pskFits = (p, id) => (PSK_EL[p.e] || []).includes(id) || (PSK_SP[p.sp || p.r] || []).includes(id);
+// kỹ năng mặc định của thú linh mới cũng theo hệ/loài
+petSkill = function (p) { if (!p) return null; if (!p.sk || !PSK[p.sk.id]) p.sk = { id: pickSkill(p), q: p.sp ? 2 : 0 }; return p.sk; };
+
+// ================== HIỆU ỨNG KỸ NĂNG THÚ LINH (phẩm càng cao càng đẹp, càng sáng) ==================
+const PSK_COL = { cuong: '#ff4a2a', hut: '#ff3a7a', choang: '#ffe14a', dot: '#ff7a1a', lien: '#7ad8ff', nhanh: '#9affd0', pha: '#ffa040', giap: '#7ab8ff' };
+const PSK_DUR = { cuong: 520, hut: 760, choang: 700, dot: 900, lien: 420, nhanh: 620, pha: 1300, giap: 1300 };
+function pskFx(id, owner, tgt) { if (!B || !owner || !owner.pet) return; const k = petSkill(owner.pet); if (!k || k.id !== id) return; (B.pskFx = B.pskFx || []).push({ id, q: k.q, owner, tgt, t0: 0 }); }
+const ease = (k) => 1 - Math.pow(1 - k, 3);
+function glowDot(x, px, py, r, col, a) { const g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, '#fff'); g.addColorStop(0.35, col); g.addColorStop(1, 'rgba(0,0,0,0)'); x.globalAlpha = a; x.fillStyle = g; x.beginPath(); x.arc(px, py, r, 0, 6.2832); x.fill(); }
+// Ảnh hiệu ứng kỹ năng vẽ bằng Gemini: sk-<kỹ năng>-f0..f3. Phẩm càng cao: hình to hơn, thêm quầng màu phẩm, lớp phát sáng chồng, tia lấp lánh, ánh vàng Siêu Thần
+const _skImg = (id, i) => { const k = `sk-${id}-f${i}`; if (!SPR[k]) { const im = new Image(); im.src = `${k}.webp`; SPR[k] = im; } const im = SPR[k]; return im.complete && im.naturalWidth ? im : null; };
+for (const id of PSK_IDS) for (let i = 0; i < 4; i++) _skImg(id, i);
+// P: { ox, oy: tâm chủ nhân · tx, ty: tâm mục tiêu · px, py: thú linh · fy: mặt đất · s: tỉ lệ · face: hướng }
+function drawPskFx(x, id, k, q, P, t) {
+  let n = 0; while (n < 4 && _skImg(id, n)) n++; if (!n) return;
+  const im = _skImg(id, Math.min(n - 1, Math.floor(k * n))), rc = PET_RCOL[q], fade = k < 0.12 ? k / 0.12 : k > 0.8 ? (1 - k) / 0.2 : 1;
+  const base = { cuong: 120, hut: 110, choang: 115, dot: 125, lien: 95, nhanh: 105, pha: 100, giap: 150 }[id] * P.s * (0.78 + q * 0.11);
+  let cx, cy, flip = id === 'lien' ? P.face > 0 : P.face < 0; // sao chổi Liên Kích vẽ đầu quay trái: lật để luôn bay về phía mục tiêu
+  if (id === 'cuong' || id === 'choang') { cx = P.tx; cy = P.ty; }
+  else if (id === 'dot') { cx = P.tx; cy = P.fy - base * 0.32; }
+  else if (id === 'hut') { cx = P.ox; cy = P.oy; }
+  else if (id === 'lien') { const u = Math.min(1, k * 1.25); cx = P.px + (P.tx - P.px) * u; cy = P.py + (P.ty - P.py) * u; }
+  else if (id === 'nhanh') { cx = P.px; cy = P.py; }
+  else if (id === 'pha') { cx = P.ox; cy = P.oy - 78 * P.s; }
+  else { cx = P.ox; cy = P.oy; }
+  x.save(); x.translate(cx, cy); if (flip) x.scale(-1, 1);
+  if (q >= 1) { const R = base * (0.55 + q * 0.06), g = x.createRadialGradient(0, 0, 0, 0, 0, R); g.addColorStop(0, rc); g.addColorStop(1, 'rgba(0,0,0,0)'); x.globalCompositeOperation = 'lighter'; x.globalAlpha = fade * (0.12 + q * 0.07) * (0.85 + 0.15 * Math.sin(t * 6)); x.fillStyle = g; x.beginPath(); x.arc(0, 0, R, 0, 6.2832); x.fill(); }
+  x.globalCompositeOperation = 'source-over'; x.globalAlpha = fade; x.drawImage(im, -base / 2, -base / 2, base, base);
+  if (q >= 2) { x.globalCompositeOperation = 'lighter'; x.globalAlpha = fade * (0.18 + q * 0.07); x.drawImage(im, -base / 2, -base / 2, base, base); } // phát sáng
+  if (q >= 3) { const b2 = base * (1.12 + 0.03 * Math.sin(t * 7)); x.globalAlpha = fade * (0.14 + (q - 3) * 0.06); x.drawImage(im, -b2 / 2, -b2 / 2, b2, b2); } // quầng nở
+  if (q >= 4 && typeof drawStar4 === 'function') for (let i = 0; i < 4 + (q - 4) * 4; i++) { const a = t * 1.6 + i * 2.39996, d = base * (0.32 + (i % 3) * 0.08), tw = Math.max(0, Math.sin(t * 7 + i * 1.9)); if (tw > 0.15) drawStar4(x, Math.cos(a) * d, Math.sin(a) * d * 0.8, (2.5 + q * 0.6) * P.s * 1.4, i % 2 ? rc : '#fff', tw * fade); }
+  if (q >= 5) { x.globalCompositeOperation = 'lighter'; x.globalAlpha = fade * 0.5 * (0.6 + 0.4 * Math.sin(t * 9)); x.strokeStyle = '#ffe680'; x.lineWidth = 2.2 * P.s; x.beginPath(); x.arc(0, 0, base * (0.46 + 0.04 * Math.sin(t * 5)), 0, 6.2832); x.stroke(); } // Siêu Thần: vòng vàng
+  x.restore(); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+}
+// vẽ trong trận (sau thú linh)
+const _dbU = drawBattle;
+drawBattle = function (now) {
+  _dbU(now); if (!B || !B.pskFx || !B.pskFx.length) return;
+  const ctx = bx, fsc = Math.pow(BH / 640, 0.7), t = now / 1000; ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.translate(0, Math.round((BH - 640) * 0.62));
+  for (const e of B.pskFx) { if (!e.t0) e.t0 = now; const k = (now - e.t0) / PSK_DUR[e.id]; if (k >= 1) { e.done = true; continue; }
+    const O = e.owner, T = e.tgt || (O === B.A ? B.O : B.A), pxr = Math.max(52 * fsc, Math.min(360 - 52 * fsc, O.x + (O.side < 0 ? -38 : 38) * fsc));
+    drawPskFx(ctx, e.id, k, e.q, { ox: O.x, oy: 470 - 110 * fsc, tx: T.x, ty: 470 - 110 * fsc, px: pxr, py: 470 - 194 * fsc, fy: 470 - 6 * fsc, s: fsc, face: O.side < 0 ? 1 : -1 }, t); }
+  B.pskFx = B.pskFx.filter(e => !e.done); ctx.restore();
+};
+// khởi trận: kỹ năng bị động (Phá Quân, Kiên Giáp) hiện ấn lên chủ nhân
+const _sbU = startBattle;
+startBattle = function (...a) { const r = _sbU(...a); setTimeout(() => { if (!B) return; for (const F of [B.A, B.O]) if (F && F.pet) { pskFx('pha', F); pskFx('giap', F); } }, 450); return r; };
+// mục Cường hóa: khung xem trước hiệu ứng kỹ năng (lặp), nút đổi tên Tẩy luyện + dấu "hợp loài"
+let pskPrevOn = false;
+function pskPreviewLoop() {
+  if (pskPrevOn) return; pskPrevOn = true;
+  const loop = (now) => { const cv = document.querySelector('.pskcv'); if (!cv) { pskPrevOn = false; return; } const p = curPet(); if (!p) { pskPrevOn = false; return; }
+    const k0 = petSkill(p), x = hd(cv, 300, 120), t = now / 1000, dur = PSK_DUR[k0.id] + 350, k = ((now % dur) / dur) / ((PSK_DUR[k0.id]) / dur); x.clearRect(0, 0, 300, 120);
+    x.fillStyle = 'rgba(255,255,255,.06)'; x.beginPath(); x.ellipse(70, 104, 26, 6, 0, 0, 6.28); x.ellipse(230, 104, 26, 6, 0, 0, 6.28); x.fill();
+    x.font = '30px serif'; x.textAlign = 'center'; x.globalAlpha = 0.85; x.fillText('🛡', 70, 92); x.fillText('👹', 230, 92); x.globalAlpha = 1;
+    drawPet(x, 104, 40, 15, p, t, 1);
+    if (k < 1) drawPskFx(x, k0.id, k, k0.q, { ox: 70, oy: 70, tx: 230, ty: 70, px: 104, py: 40, fy: 108, s: 0.62, face: 1 }, t);
+    requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+}
+const _rFgP = renderForge;
+renderForge = function () {
+  _rFgP(); if (forgeSub !== 'pet') return; const p = curPet(); const box = $('forgeBox'); if (!p || !box) return; const k = petSkill(p);
+  const sk = box.querySelector('.upskill'); if (sk && !sk.querySelector('.pskcv')) sk.insertAdjacentHTML('afterbegin', `<canvas class="pskcv" width="300" height="120"></canvas>`);
+  const b = sk && sk.querySelector('b'); if (b && pskFits(p, k.id)) b.insertAdjacentHTML('afterend', ' <small class="fit">✓ hợp loài</small>');
+  const rb = box.querySelector('[data-ua="roll"]'); if (rb) rb.innerHTML = `Tẩy luyện<br><small>📜1 · giữ phẩm · ưu tiên kỹ năng hợp ${ELEM[p.e] ? ELEM[p.e].n : ''}</small>`;
+  pskPreviewLoop();
+};
