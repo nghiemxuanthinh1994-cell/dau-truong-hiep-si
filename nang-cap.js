@@ -214,13 +214,13 @@ petModal = function () {
   el.insertAdjacentHTML('beforeend', `<br>${stars(c.star || 0, 5)} · Kỹ năng: ${skHTML(petSkill(c))}<br><button class="btn sm star" id="bGoUp" style="margin-top:4px">⚒ Cường hóa · Kỹ năng</button>`);
   const b = document.getElementById('bGoUp'); if (b) b.onclick = () => { closeModal(); forgeSub = 'pet'; showTab('forge'); };
 };
-// ===== Màn Trang bị: 2 ô Thú linh và Cánh ở hàng trên (thẳng cột ô đồ trái / phải) =====
+// ===== Màn Trang bị: 2 ô nhỏ Thú linh và Cánh ở khoảng trống trên đầu nhân vật (giữa 2 cột ô đồ) =====
 (function gearTopSlots() {
   const wrap = document.querySelector('#scr-gear .gear-wrap'); if (!wrap || $('gearTop')) return;
   const top = document.createElement('div'); top.id = 'gearTop'; top.className = 'gear-top';
   top.innerHTML = `<div class="slot gt" id="gtPet"><span class="nm">Thú linh</span><canvas width="72" height="72"></canvas><span class="lv"></span></div>
     <div class="slot gt" id="gtWing"><span class="nm">Cánh</span><canvas width="72" height="72"></canvas><span class="lv"></span></div>`;
-  wrap.parentNode.insertBefore(top, wrap);
+  wrap.appendChild(top); // nằm đè khoảng trống trên đầu nhân vật, giữa 2 cột ô đồ; bố cục cũ giữ nguyên
   $('gtPet').onclick = () => { sfx('tap'); petModal(); }; $('gtWing').onclick = () => { sfx('tap'); wingModal(); };
   const RB = [0, 2, 3, 4, 6, 7];
   const label = () => { if (!S) return; ensureUp();
@@ -232,7 +232,7 @@ petModal = function () {
   let last = 0;
   const loop = (ts) => { requestAnimationFrame(loop); if (curTab !== 'gear' || ts - last < 45 || !S) return; last = ts; const t = ts / 1000;
     const cp = $('gtPet').querySelector('canvas'), cw = $('gtWing').querySelector('canvas'), p = curPet(), w = curWing();
-    let x = hd(cp, 72, 72); x.clearRect(0, 0, 72, 72); if (p) drawPet(x, 36, 42, 15 + Math.min(p.r, 4), p, t, 1); else { x.font = '30px serif'; x.textAlign = 'center'; x.globalAlpha = 0.35; x.fillText('🐾', 36, 48); x.globalAlpha = 1; }
+    let x = hd(cp, 72, 72); x.clearRect(0, 0, 72, 72); if (p) drawPet(x, 36, 40, 17 + Math.min(p.r, 4), p, t, 1); else { x.font = '30px serif'; x.textAlign = 'center'; x.globalAlpha = 0.35; x.fillText('🐾', 36, 48); x.globalAlpha = 1; }
     x = hd(cw, 72, 72); x.clearRect(0, 0, 72, 72); if (w) drawWings(x, w, 36, 38, 58, t); else { x.font = '30px serif'; x.textAlign = 'center'; x.globalAlpha = 0.35; x.fillText('🪽', 36, 48); x.globalAlpha = 1; } };
   requestAnimationFrame(loop);
 })();
