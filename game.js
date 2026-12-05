@@ -239,7 +239,7 @@ const ready = (id) => SPR[id] && SPR[id].complete && SPR[id].naturalWidth > 0;
 // Nạp ảnh + bản bóng trắng (để nháy khi trúng đòn)
 const SPR = {}, SPR_WHITE = {};
 // Quái có khung hoạt ảnh vẽ tay (Gemini): f0 nghỉ · f1 lấy đà · f2 bổ · f3 thu đòn. k = cao khung / cao dáng nghỉ, ax = trục chân
-const MON_ANIM = { 'oni-samurai': { k: 1.147, ax: 0.491 }, 'linh-gac': { k: 1.012, ax: 0.5 }, 'bo-xuong': { k: 1.016, ax: 0.5 }, 'nu-hiep-si': { k: 1.016, ax: 0.5 }, 'than-lan-lua': { k: 1.011, ax: 0.5 }, 'rua-da': { k: 1.022, ax: 0.5 }, 'tt-tu-than': { k: 1.109, ax: 0.5 } };
+const MON_ANIM = { 'oni-samurai': { k: 1.147, ax: 0.491 }, 'linh-gac': { k: 1.012, ax: 0.5 }, 'bo-xuong': { k: 1.016, ax: 0.5 }, 'nu-hiep-si': { k: 1.016, ax: 0.5 }, 'than-lan-lua': { k: 1.011, ax: 0.5 }, 'rua-da': { k: 1.022, ax: 0.5 }, 'tt-tu-than': { k: 1.109, ax: 0.5 }, 'dau-si-gau': { k: 1.081, ax: 0.5 }, 'tt-hai-long': { k: 1.025, ax: 0.5 } };
 const IMG_V = { 'ky-si-co-khi': 2, 'nguu-ma': 2 }; // ảnh quái đã vẽ lại (tăng số khi vẽ lại lần nữa)
 function monFrameId(id, arm) { if (!MON_ANIM[id]) return null; const f = arm < -0.6 ? 1 : arm > 1.3 ? 2 : arm > 0.85 ? 3 : 0; const fid = `${id}-f${f}`; return ready(fid) ? fid : null; }
 function loadSprites() {
