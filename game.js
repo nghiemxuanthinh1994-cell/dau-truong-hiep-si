@@ -416,7 +416,7 @@ function lookFromGear(gear, banner, boss, outfit) {
   const sb = setBonus(gear);
   if (sb) L0.layered = false;
   if (sb) Object.assign(L0, { tier: sb.set.super ? 7 : 6, spr: sb.set.spr, glow: setGlow(sb.set), myth: true, super: !!sb.set.super });
-  if (outfit && outfit !== 'auto') { const o = OUTFITS.find(x => x.id === outfit); if (o) Object.assign(L0, { layered: false, spr: o.spr, glow: o.glow || L0.glow, tier: Math.max(L0.tier, o.tier || 0) }); }
+  if (outfit && outfit !== 'auto') { const o = OUTFITS.find(x => x.id === outfit); if (o && o.myth) Object.assign(L0, { layered: false, spr: o.spr, glow: o.glow || L0.glow, tier: Math.max(L0.tier, o.tier || 0) }); }
   return L0;
 }
 // Bậc ngoại hình hiệp sĩ = độ hiếm trung bình của 6 ô (ô trống tính 0) -> đổi ảnh khi đồ tốt lên
@@ -772,7 +772,7 @@ function drawFighter(ctx, x, y, sc, L, facing, pose) {
   const bodyId = fine ? L.bald : L.body && (ready(L.body) ? L.body : BODY_FALLBACK[L.body]);
   const useLayer = L.layered && bodyId && ready(bodyId);
   if (paper) return drawPaper(ctx, x, y, sc, L, facing, pose);
-  const _fid = L.monster && pose ? monFrameId(L.spr, pose.arm != null ? pose.arm : 0.6) : null, _am = _fid && MON_ANIM[L.spr];
+  const _fid = (L.monster || !L.layered) && pose ? monFrameId(L.spr, pose.arm != null ? pose.arm : 0.6) : null, _am = _fid && MON_ANIM[L.spr];
   const im = _fid ? SPR[_fid] : useLayer ? SPR[bodyId] : SPR[L.spr];
   if (!im || !im.complete || !im.naturalWidth) return drawKnight(ctx, x, y, sc, L, facing, pose);
   pose = pose || {};
@@ -1210,11 +1210,13 @@ function bestiaryHTML() {
       <span style="color:#ffd040">${PASSIVES[m.ps].n}</span>: ${PASSIVES[m.ps].d}</div>`; }).join('')}</div>`;
 }
 // Tủ trang phục
+// Chỉ trang phục Thần Thoại / Siêu Thần đã đủ bộ mới được mặc; còn lại quay về Tự động
+function outfitOk(id) { if (!id || id === 'auto') return true; const o = OUTFITS.find(x => x.id === id); return !!(o && o.myth && o.ok()); }
 function outfitModal() {
+  if (!outfitOk(S.outfit)) S.outfit = 'auto';
   const cur = S.outfit || 'auto';
   const groups = [['Tự động theo trang bị', [{ id: 'auto', n: 'Tự động', how: 'Thân đổi theo Giáp, vũ khí và khiên đổi theo món đang mặc' }]],
-    ['Cấp trang bị', OUTFITS.filter(o => !o.style && !o.myth && !o.super)], ['Phong cách vũ khí', OUTFITS.filter(o => o.style)],
-    ['Thần Thoại', OUTFITS.filter(o => o.myth && !o.super)], ['Siêu Thần', OUTFITS.filter(o => o.super)]];
+    ['Thần Thoại', OUTFITS.filter(o => o.myth && !o.super)], ['Siêu Thần', OUTFITS.filter(o => o.super)]]; // tủ chỉ còn bộ Thần Thoại / Siêu Thần (mặc được khi đủ bộ)
   const card = (o) => {
     const ok = o.id === 'auto' || o.ok(), on = o.id === cur, img = o.spr && ready(o.spr) ? `<img src="${o.spr}.webp">` : `<div style="height:100px;display:grid;place-items:center;font-size:40px">${o.id === 'auto' ? '⚙' : '❔'}</div>`;
     return `<div class="o ${ok ? '' : 'lock'} ${on ? 'on' : ''} ${o.myth ? 'myth' : ''} ${o.super ? 'super' : ''}" data-o="${o.id}" style="--g:${o.glow || '#fff'}">${img}<b>${o.n}</b><br><small>${ok ? (on ? '✔ Đang dùng' : 'Chạm để mặc') : '🔒 ' + o.how}</small></div>`;
