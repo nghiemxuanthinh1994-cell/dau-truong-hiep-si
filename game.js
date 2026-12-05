@@ -239,7 +239,8 @@ const ready = (id) => SPR[id] && SPR[id].complete && SPR[id].naturalWidth > 0;
 // Nạp ảnh + bản bóng trắng (để nháy khi trúng đòn)
 const SPR = {}, SPR_WHITE = {};
 // Quái có khung hoạt ảnh vẽ tay (Gemini): f0 nghỉ · f1 lấy đà · f2 bổ · f3 thu đòn. k = cao khung / cao dáng nghỉ, ax = trục chân
-const MON_ANIM = { 'oni-samurai': { k: 1.147, ax: 0.491 } };
+const MON_ANIM = { 'oni-samurai': { k: 1.147, ax: 0.491 }, 'linh-gac': { k: 1.012, ax: 0.5 }, 'bo-xuong': { k: 1.016, ax: 0.5 }, 'nu-hiep-si': { k: 1.016, ax: 0.5 }, 'than-lan-lua': { k: 1.011, ax: 0.5 } };
+const IMG_V = { 'ky-si-co-khi': 2, 'nguu-ma': 2 }; // ảnh quái đã vẽ lại (tăng số khi vẽ lại lần nữa)
 function monFrameId(id, arm) { if (!MON_ANIM[id]) return null; const f = arm < -0.6 ? 1 : arm > 1.3 ? 2 : arm > 0.85 ? 3 : 0; const fid = `${id}-f${f}`; return ready(fid) ? fid : null; }
 function loadSprites() {
   const fx = new Set(Object.values(FX_SPR));
@@ -251,7 +252,7 @@ function loadSprites() {
       SPR_WHITE[id] = c;
     };
     im.onerror = () => { im.bad = true; };
-    im.src = `${id}.webp`;
+    im.src = `${id}.webp` + (IMG_V[id] ? `?v=${IMG_V[id]}` : ''); // ảnh vẽ lại: thêm số phiên bản để máy người chơi tải ảnh mới
     SPR[id] = im;
   }
 }
@@ -1535,7 +1536,7 @@ function drawBattle(now) {
     const hx = f.side < 0 ? 80 : 280, fitW = 2 * Math.min(hx, 360 - hx) + 36, fitH = ground + Math.round((BH - 640) * 0.62) - 130;
     const frz = f.hp > 0 && (f.stun || (f.stunFreeze && B.t < f.stunFreeze)); if (frz) { if (f.frzT == null) f.frzT = now / 1000; } else f.frzT = null; // bị choáng: đứng im (đóng băng dáng), hết hiệp mới cử động lại
     drawFighter(ctx, f.x + dx, ground, fsc, f.look, dir, { key: 'b' + f.side, t: frz ? f.frzT : now / 1000, still: frz, arm: frz ? 0.6 : f.arm, dead: f.dead, walk: f.walk || (f.lunge > 0 ? Math.min(1, f.lunge) * Math.PI * 1.5 : 0), palm: f.palm || 0, flash: f.flash, maxW: 170, fitW, fitH }); // lao tới = bước nhún lên khỏi mặt đất
-    if (f.swoosh > 0 && f.look && f.look.monster) drawSwoosh(ctx, f, dx, ground); // chỉ quái có vệt chém (ảnh tĩnh, cần thấy lượt quái đánh); nhân vật đã có động tác vung vũ khí
+    if (f.swoosh > 0 && f.look && f.look.monster && !MON_ANIM[f.look.spr]) drawSwoosh(ctx, f, dx, ground); // chỉ quái có vệt chém (chỉ quái ảnh tĩnh; quái đã có khung động tác thì bỏ vệt); nhân vật đã có động tác vung vũ khí
     if (!f.dead) drawStatusFx(ctx, f, f.x + dx, ground, fsc, now / 1000);
   }
   // hạt hiệu ứng (toạ độ y gốc 360 -> lệch lên ground)
