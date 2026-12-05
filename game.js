@@ -463,10 +463,14 @@ function flashScratch(x, W, H, a) {
   x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
 }
 // Ngôi sao 4 cánh lấp lánh
+const _STAR = {}; // sao lấp lánh vẽ sẵn 1 lần theo màu rồi dùng lại (đổ bóng mờ mỗi khung rất nặng GPU, gây nóng máy)
+function starSprite(col) {
+  if (_STAR[col]) return _STAR[col]; const S = 64, r = 15, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'), m = S / 2;
+  x.fillStyle = '#fff'; x.shadowColor = col; x.shadowBlur = r * 2; x.beginPath(); x.moveTo(m, m - r); x.lineTo(m + r * 0.22, m - r * 0.22); x.lineTo(m + r, m); x.lineTo(m + r * 0.22, m + r * 0.22);
+  x.lineTo(m, m + r); x.lineTo(m - r * 0.22, m + r * 0.22); x.lineTo(m - r, m); x.lineTo(m - r * 0.22, m - r * 0.22); x.closePath(); x.fill(); x.fill(); return (_STAR[col] = c);
+}
 function drawStar4(ctx, x, y, r, col, a) {
-  ctx.save(); ctx.globalAlpha *= a; ctx.fillStyle = '#fff'; ctx.shadowColor = col; ctx.shadowBlur = r * 2;
-  ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.22, y - r * 0.22); ctx.lineTo(x + r, y); ctx.lineTo(x + r * 0.22, y + r * 0.22);
-  ctx.lineTo(x, y + r); ctx.lineTo(x - r * 0.22, y + r * 0.22); ctx.lineTo(x - r, y); ctx.lineTo(x - r * 0.22, y - r * 0.22); ctx.closePath(); ctx.fill(); ctx.restore();
+  const sp = starSprite(col), d = r * 64 / 15; const ga = ctx.globalAlpha; ctx.globalAlpha = ga * a; ctx.drawImage(sp, x - d / 2, y - d / 2, d, d); ctx.globalAlpha = ga;
 }
 // Vũ khí lung linh theo phẩm chất: phủ năng lượng, vệt sáng chạy dọc lưỡi, sao lấp lánh, hạt năng lượng bay quanh (từ Truyền Thuyết)
 // Điểm cầm của vũ khí: đo từ chính ảnh (tâm cán ở độ cao tay cầm), vì cán không luôn nằm giữa ảnh (lưỡi hái, rìu, kích lệch một bên)
@@ -620,7 +624,7 @@ function drawPaper(ctx, x, y, sc, L, facing, pose) {
     flashScratch(px, PW, PH, fl); pc.__sig = sig; pc.__fl = fl;
   }
   if (L.wing && typeof drawWings === 'function' && dead < 1) drawWings(ctx, L.wing, ox + Wc * (LOPM.cx || 0.5), oy + Hc * (LOPM.figTop + 0.42 * (LOPM.feet - LOPM.figTop)), Hc, t, true); // cánh vẽ sau lưng, tâm cánh = giữa lưng
-  if (glow && !B) { ctx.shadowColor = glow; ctx.shadowBlur = Math.min(10, 4 + (L.tier || 0) * 1.2); } // trong trận bỏ đổ bóng mờ cả thân (nặng GPU) cho mượt
+  /* bỏ đổ bóng mờ cả thân ở màn chính (nặng GPU, nóng máy): đã có quầng giáp vẽ sẵn */ // trong trận bỏ đổ bóng mờ cả thân (nặng GPU) cho mượt
   const armR = dead > 0 ? 0 : armRotOf(arm, pose.palm || 0), legR = dead > 0 ? 0 : legRotOf(pose.walk);
   const RIG = []; // không cắt mảnh: cả khối chuyển động liền (xem lean/step ở trên)
   let hx = ox + Wc * LOPM.hand[0], hy = oy + Hc * LOPM.hand[1]; const sx = ox + Wc * LOPM.off[0], sy = oy + Hc * LOPM.off[1];
@@ -641,8 +645,9 @@ function drawPaper(ctx, x, y, sc, L, facing, pose) {
     let top = -1; for (const v in P) if (P[v] && P[v].rar > top) top = P[v].rar;
     if (top >= 3 && dead < 1) {
       const c2 = RCOL[top]; ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = (0.12 + 0.08 * Math.sin(t * 3.2)) * (top >= 6 ? 1.5 : 1); ctx.shadowColor = c2; ctx.shadowBlur = 12;
-      rigDraw(ctx, pc, 0, 0, PW, PH, ox - 4 / DPR, oy - 4 / DPR, PW / DPR, PH / DPR, ox, oy, Wc, Hc, RIG); ctx.shadowBlur = 0;
+      ctx.globalAlpha = (0.2 + 0.12 * Math.sin(t * 3.2)) * (top >= 6 ? 1.5 : 1);
+      const gk = (pc.__sig || '') + c2; if (!pc.__glow || pc.__glowK !== gk) { const gc = pc.__glow || document.createElement('canvas'); gc.width = pc.width; gc.height = pc.height; const gx = gc.getContext('2d'); gx.clearRect(0, 0, gc.width, gc.height); gx.filter = `blur(${Math.round(6 * DPR)}px)`; gx.drawImage(pc, 0, 0); gx.drawImage(pc, 0, 0); gx.filter = 'none'; gx.globalCompositeOperation = 'source-in'; gx.fillStyle = c2; gx.fillRect(0, 0, gc.width, gc.height); pc.__glow = gc; pc.__glowK = gk; } // làm mờ 1 lần, dùng lại
+      rigDraw(ctx, pc.__glow, 0, 0, PW, PH, ox - 4 / DPR, oy - 4 / DPR, PW / DPR, PH / DPR, ox, oy, Wc, Hc, RIG);
       // dải sáng chạy dọc người
       const k = (t * 0.45) % 1, sy = oy + Hc * (LOPM.figTop + (1 - k) * (LOPM.feet - LOPM.figTop));
       const g = ctx.createLinearGradient(0, sy - 18, 0, sy + 18); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, c2); g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -655,8 +660,8 @@ function drawPaper(ctx, x, y, sc, L, facing, pose) {
     }
   }
   if (L.sh && ready(L.sh)) { const si = SPR[L.sh], shh = H * 0.6, sw = shh * si.naturalWidth / si.naturalHeight; // khiên to hơn khi đeo
-    if (L.sR >= 3) { ctx.shadowColor = RCOL[L.sR]; ctx.shadowBlur = 8 + L.sR * 2; }
-    ctx.drawImage(si, sx - sw / 2 + H * 0.05, sy - shh * 0.48, sw, shh); ctx.shadowBlur = 0; }
+    if (L.sR >= 3) glowImg(ctx, si, RCOL[L.sR], sx - sw / 2 + H * 0.05, sy - shh * 0.48, sw, shh, 0.55);
+    ctx.drawImage(si, sx - sw / 2 + H * 0.05, sy - shh * 0.48, sw, shh); }
   if (!wBehind) drawWpn();
   ctx.restore();
 }
@@ -666,6 +671,9 @@ const RANK_COL = [null, '#b45cff', '#ff5a2a', '#ffd700'];
 const MON_SZ = [1, 1.1, 1.22, 1.38]; // thường / tinh anh / trùm / trùm thế giới (siêu cấp)
 // độ mạnh phát sáng: theo hạng + cấp quái (cấp trang bị trung bình của quái), 0 → ~2
 function monPw(L, f) { if (!L.monster) return L; let s = 0, n = 0; for (const k in (f.gear || {})) if (f.gear[k]) { s += f.gear[k].ilvl; n++; } L.lv = n ? s / n : 1; L.pw = (L.rank || 0) * 0.4 + Math.max(0, Math.min(1, (L.lv - 8) / 50)) * 0.8; return L; }
+function glowImg(ctx, im, col, x, y, w, h, a) { // quầng sáng ôm hình, vẽ từ bản làm mờ có sẵn (rẻ hơn shadowBlur rất nhiều)
+  const S2 = imgSil(im, col), pw = S2.p * h, ph = S2.p * h; ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha *= a; ctx.drawImage(S2.c, x - pw, y - ph, w + pw * 2, h + ph * 2); ctx.restore();
+}
 function imgSil(im, col) { // hình bóng tô màu có lề + làm mờ (dùng chung cho quái)
   im.__msil = im.__msil || {}; if (im.__msil[col]) return im.__msil[col];
   const W = im.naturalWidth, H = im.naturalHeight, P = Math.round(H * 0.05), c = document.createElement('canvas'); c.width = W + P * 2; c.height = H + P * 2; const x = c.getContext('2d');
@@ -685,7 +693,7 @@ function monsterFxBack(ctx, L, W, H, sc, t) {
   const g = ctx.createRadialGradient(0, 0, 4, 0, 0, W * 0.6); g.addColorStop(0, ec); g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.globalAlpha = Math.min(0.75, 0.1 + pw * 0.3) + Math.sin(t * 3) * 0.08; ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, W * 0.6, 15 * sc, 0, 0, Math.PI * 2); ctx.fill();
   if (rk >= 2) { // vòng chân nhấp nháy theo màu hạng; trùm thế giới thêm vòng thứ hai xoay
-    ctx.globalAlpha = 0.45 + Math.sin(t * 5) * 0.2; ctx.strokeStyle = col; ctx.lineWidth = 2.5 * sc; ctx.shadowColor = col; ctx.shadowBlur = 14;
+    ctx.globalAlpha = 0.45 + Math.sin(t * 5) * 0.2; ctx.strokeStyle = col; const ga0 = ctx.globalAlpha; ctx.globalAlpha = ga0 * 0.35; ctx.lineWidth = 9 * sc; ctx.beginPath(); ctx.ellipse(0, 0, W * 0.5, 12 * sc, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = ga0; ctx.lineWidth = 2.5 * sc;
     ctx.beginPath(); ctx.ellipse(0, 0, W * 0.5, 12 * sc, 0, 0, Math.PI * 2); ctx.stroke();
     if (rk >= 3) { ctx.setLineDash([10 * sc, 8 * sc]); ctx.lineDashOffset = -t * 30; ctx.strokeStyle = ec; ctx.beginPath(); ctx.ellipse(0, 0, W * 0.62, 16 * sc, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
   }
@@ -747,7 +755,7 @@ function drawLightning(ctx, p, ground) {
   let pts = [[p.x + (R() - 0.5) * 60, top], [p.x, bot]];
   for (let it = 0; it < 6; it++) { const np = [pts[0]]; for (let q = 1; q < pts.length; q++) { const [ax, ay] = pts[q - 1], [bx, by] = pts[q], l = Math.hypot(bx - ax, by - ay); np.push([(ax + bx) / 2 + (R() - 0.5) * l * 0.28, (ay + by) / 2], pts[q]); } pts = np; }
   const branches = []; for (let b = 0; b < 4; b++) { const i0 = Math.floor(pts.length * (0.25 + R() * 0.5)), [sx, sy] = pts[i0], dir = R() < 0.5 ? -1 : 1, br = [[sx, sy]]; let x = sx, y = sy; for (let k = 0; k < 6; k++) { x += dir * (6 + R() * 12); y += 10 + R() * 14; br.push([x, y]); } branches.push(br); }
-  const stroke = (arr, lw, c, a, blur) => { ctx.globalAlpha = a * flick * Math.min(1, life * 2.2); ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.shadowColor = '#ffe14a'; ctx.shadowBlur = blur; ctx.beginPath(); arr.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); };
+  const stroke = (arr, lw, c, a, blur) => { const A0 = a * flick * Math.min(1, life * 2.2); ctx.strokeStyle = c; ctx.beginPath(); arr.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); if (blur) { ctx.globalAlpha = A0 * 0.3; ctx.lineWidth = lw + blur * 0.9; ctx.stroke(); } ctx.globalAlpha = A0; ctx.lineWidth = lw; ctx.stroke(); }; // quầng = nét rộng mờ (không shadowBlur)
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineJoin = 'round';
   stroke(pts, 9, 'rgba(255,220,80,.35)', 1, 16); for (const br of branches) stroke(br, 4, '#ffd84a', 0.7, 10);
   stroke(pts, 5, '#fff1a0', 1, 14); for (const br of branches) stroke(br, 1.2, '#ffffff', 0.9, 0); stroke(pts, 2, '#ffffff', 1, 0);
@@ -804,7 +812,7 @@ function drawFighter(ctx, x, y, sc, L, facing, pose) {
   }
   if (L.boss && !L.monster && dead < 1) { // trùm: vòng lửa đỏ sẫm dưới chân
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.35 + Math.sin(t * 5) * 0.15;
-    ctx.strokeStyle = '#ff2a2a'; ctx.lineWidth = 3 * sc; ctx.shadowColor = '#ff2a2a'; ctx.shadowBlur = 16;
+    ctx.strokeStyle = '#ff2a2a'; const ga1 = ctx.globalAlpha; ctx.globalAlpha = ga1 * 0.35; ctx.lineWidth = 11 * sc; ctx.beginPath(); ctx.ellipse(0, 0, W * 0.5, 12 * sc, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = ga1; ctx.lineWidth = 3 * sc;
     ctx.beginPath(); ctx.ellipse(0, 0, W * 0.5, 12 * sc, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
   }
   // tư thế: nghiêng theo pha vung đòn, thở, ngã khi thua
@@ -819,7 +827,7 @@ function drawFighter(ctx, x, y, sc, L, facing, pose) {
   ctx.scale(1 + (breathe - 1) * -0.5, breathe);
   ctx.globalAlpha = 1 - dead * 0.35;
   if (!pose.still) ctx.transform(1, 0, Math.sin(t * 1.6 + x * 0.03) * (L.boss ? 0.026 : 0.02), 1, 0, 0); // đung đưa cả khối, chân đứng yên
-  if (glow && !B) { ctx.shadowColor = glow; ctx.shadowBlur = L.boss ? 12 : Math.min(10, 4 + (L.tier || 2) * 1.5); }
+  /* bỏ đổ bóng mờ cả thân (nặng GPU) */
   const wid = useLayer ? bodyId : L.spr;
   const mFwd = L.faceL ? -1 : 1, mArm = arm < 0.6 ? (arm - 0.6) / 2.7 * -0.32 : (arm - 0.6) / 0.85 * 0.45, mLeg = legRotOf(pose.walk) * 0.6;
   const MRIG = []; // không cắt mảnh: quái chuyển động liền khối
@@ -831,16 +839,16 @@ function drawFighter(ctx, x, y, sc, L, facing, pose) {
   const A = anchorOf(bodyId);
   const ov = (id, R2, cx, cy, w, alignBottom) => {
     if (!id || !ready(id)) return; const oi = SPR[id], h2 = w * oi.naturalHeight / oi.naturalWidth;
-    if (R2 >= 3) { ctx.shadowColor = RCOL[R2]; ctx.shadowBlur = 6 + R2 * 2; }
-    ctx.drawImage(oi, cx - w / 2, alignBottom ? cy - h2 : cy - h2 / 2, w, h2); ctx.shadowBlur = 0;
+    if (R2 >= 3) glowImg(ctx, oi, RCOL[R2], cx - w / 2, alignBottom ? cy - h2 : cy - h2 / 2, w, h2, 0.5);
+    ctx.drawImage(oi, cx - w / 2, alignBottom ? cy - h2 : cy - h2 / 2, w, h2);
   };
   const PX = (fx) => -W / 2 + W * fx, PY = (fy) => -H + H * fy;
   if (useLayer && fine) {
     const [fx0, fy0, fx1, fy1] = A.feet; ov(L.boot, L.bR, PX((fx0 + fx1) / 2) - H * 0.005, PY(fy1) + H * 0.005, H * 0.27, true);
     if (L.helm && ready(L.helm) && HMETA[L.helm] && A.neck) {
       const m = HMETA[L.helm], hi = SPR[L.helm], w2 = m.w * H, h2 = m.h * H;
-      if (L.hR >= 3) { ctx.shadowColor = RCOL[L.hR]; ctx.shadowBlur = 5 + L.hR * 2; }
-      ctx.drawImage(hi, PX(A.neck[0]) - m.nx * w2, PY(A.neck[1]) - m.ny * h2, w2, h2); ctx.shadowBlur = 0;
+      if (L.hR >= 3) glowImg(ctx, hi, RCOL[L.hR], PX(A.neck[0]) - m.nx * w2, PY(A.neck[1]) - m.ny * h2, w2, h2, 0.5);
+      ctx.drawImage(hi, PX(A.neck[0]) - m.nx * w2, PY(A.neck[1]) - m.ny * h2, w2, h2);
     }
     ov(L.paul, L.pR, PX(A.sho[0]) + H * 0.02, PY(A.sho[1]) + H * 0.01, H * 0.17, false);
   }
@@ -849,8 +857,8 @@ function drawFighter(ctx, x, y, sc, L, facing, pose) {
     if (L.sh && ready(L.sh)) {
       const si = SPR[L.sh], sh = H * (fine ? 0.4 : 0.46), sw = sh * si.naturalWidth / si.naturalHeight;
       const hx = -W / 2 + W * (ANCH[bodyId] ? A.off[0] + 0.06 : HAND.shield.x), hy = -H + H * (ANCH[bodyId] ? A.off[1] : HAND.shield.y);
-      if (L.sR >= 3) { ctx.shadowColor = RCOL[L.sR]; ctx.shadowBlur = 8 + L.sR * 2; }
-      ctx.drawImage(si, hx - sw / 2, hy - sh / 2, sw, sh); ctx.shadowBlur = 0;
+      if (L.sR >= 3) glowImg(ctx, si, RCOL[L.sR], hx - sw / 2, hy - sh / 2, sw, sh, 0.55);
+      ctx.drawImage(si, hx - sw / 2, hy - sh / 2, sw, sh);
     }
     // vũ khí xoay quanh tay theo pha đòn
     const wid2 = L.wk && wpnTierId(L.wk, L.wR);
@@ -1023,7 +1031,7 @@ function renderHome() {
 let homeAnimT = 0;
 let homeLast = 0;
 function homeLoop(ts) {
-  if (ts - homeLast < 24) { requestAnimationFrame(homeLoop); return; } homeLast = ts; // màn chính ~40 khung/giây: đủ mượt cho thú linh, không nóng máy
+  if (ts - homeLast < 32) { requestAnimationFrame(homeLoop); return; } homeLast = ts; // màn chính ~30 khung/giây: đủ mượt, không nóng máy
   if (curTab === 'home' && $('battle').classList.contains('hidden')) {
     const c = $('heroCanvas'), ctx = hd(c, 360, 330);
     ctx.clearRect(0, 0, 360, 330);
@@ -1309,11 +1317,13 @@ function startBattle(me, op, onEnd, arena, hpA) {
 }
 function battleLoop(now) {
   if (!B) return;
-  if (now - B.last < 15.5 && !B.skip) { requestAnimationFrame(battleLoop); return; } // trần 60 khung/giây cho đỡ nóng máy
+  if (now - B.last < (window.__lowFx ? 24 : 15.5) && !B.skip) { requestAnimationFrame(battleLoop); return; } // trần 60 khung/giây; máy yếu tự hạ còn 40 cho đỡ nóng
   let dt = Math.min(50, now - B.last) * bSpeed; B.last = now;
+  const _w0 = performance.now(); // đo thời gian vẽ để tự hạ chất lượng nếu máy không theo kịp
   if (B.skip) { B.A.x = B.A.homeX; B.O.x = B.O.homeX; B.A.walk = B.O.walk = 0; B.q = null; B.A.arm = B.O.arm = 0.6; B.A.lunge = B.O.lunge = 0; while (!B.over) simStep(); B.skip = false; }
   else update(dt);
   drawBattle(now);
+  { const w = performance.now() - _w0; B._wSum = (B._wSum || 0) + w; B._wN = (B._wN || 0) + 1; if (B._wN >= 90) { const avg = B._wSum / B._wN; if (avg > 11) window.__lowFx = true; B._wSum = B._wN = 0; } } // trung bình >11ms/khung -> máy yếu
   if (B.phase === 'done') { const b = B; B = null; setTimeout(() => { $('battle').classList.add('hidden'); b.onEnd(b.winner === b.A, b.A.hp, b); }, 50); return; }
   requestAnimationFrame(battleLoop);
 }
@@ -1534,8 +1544,7 @@ function drawBattle(now) {
   for (const p of B.fx) {
     if (p.kind === 'ring') {
       const k = 1 - p.life / p.max; ctx.globalAlpha = (1 - k) * 0.9; ctx.strokeStyle = p.c; ctx.lineWidth = 6 * (1 - k) + 1;
-      ctx.shadowColor = p.c; ctx.shadowBlur = 20; ctx.beginPath(); ctx.ellipse(p.x, p.y + oy, 22 + k * 58, 9 + k * 20, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.ellipse(p.x, p.y + oy - 60, 10 + k * 50, 10 + k * 50, 0, 0, Math.PI * 2); ctx.stroke(); ctx.shadowBlur = 0; ctx.globalAlpha = 1; continue;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y + oy, 22 + k * 58, 9 + k * 20, 0, 0, Math.PI * 2); ctx.ellipse(p.x, p.y + oy - 60, 10 + k * 50, 10 + k * 50, 0, 0, Math.PI * 2); ctx.stroke(); const lw0 = ctx.lineWidth; ctx.globalAlpha *= 0.3; ctx.lineWidth = lw0 * 3 + 6; ctx.stroke(); ctx.lineWidth = lw0; ctx.globalAlpha = 1; continue; // quầng = nét rộng mờ
     }
     if (p.kind === 'palm') { // chưởng: quả cầu sáng bay từ lòng bàn tay tới đối thủ, đuôi mờ dần
       const k = 1 - p.life / p.max, e = k < 0.15 ? 0 : Math.min(1, (k - 0.15) / 0.7), px = p.x0 + (p.x1 - p.x0) * e, py = p.y + oy - Math.sin(e * Math.PI) * 10, r = 9 + Math.min(1, k / 0.15) * 9;

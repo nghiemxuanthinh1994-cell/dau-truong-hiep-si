@@ -254,7 +254,7 @@ petModal = function () {
 // ================== TẨY LUYỆN: kỹ năng hợp hệ và loài ==================
 // trọng số: mọi kỹ năng 1, hợp hệ +4, hợp loài +3 → tẩy luyện ra kỹ năng hợp con vật nhiều hơn
 const PSK_EL = { hoa: ['dot', 'cuong', 'pha'], bang: ['choang', 'giap', 'nhanh'], loi: ['lien', 'choang', 'nhanh'], moc: ['hut', 'giap', 'pha'], am: ['hut', 'cuong', 'lien'], quang: ['giap', 'hut', 'pha'] };
-const PSK_SP = { 0: ['nhanh', 'hut'], 1: ['lien', 'nhanh'], 2: ['cuong', 'pha'], 3: ['dot', 'hut'], 4: ['giap', 'pha', 'choang'], 'sieu-than': ['giap', 'hut', 'pha'], 'dia-nguc': ['dot', 'cuong', 'hut'] };
+const PSK_SP = { 0: ['cuong', 'lien'], 1: ['lien', 'nhanh'], 2: ['dot', 'nhanh'], 3: ['dot', 'hut'], 4: ['giap', 'pha', 'choang'], 'sieu-than': ['giap', 'hut', 'pha'], 'dia-nguc': ['dot', 'cuong', 'hut'] };
 function pskWeights(p, except) {
   const el = PSK_EL[p.e] || [], spc = PSK_SP[p.sp || p.r] || [];
   return PSK_IDS.filter(id => id !== except).map(id => [id, 1 + (el.includes(id) ? 4 : 0) + (spc.includes(id) ? 3 : 0)]);
@@ -329,3 +329,76 @@ renderForge = function () {
   const rb = box.querySelector('[data-ua="roll"]'); if (rb) rb.innerHTML = `Tẩy luyện<br><small>📜1 · giữ phẩm · ưu tiên kỹ năng hợp ${ELEM[p.e] ? ELEM[p.e].n : ''}</small>`;
   pskPreviewLoop();
 };
+
+// ================== ĐÒN ĐÁNH RIÊNG CỦA TỪNG THÚ LINH (5 hệ × 5 loài + 2 Siêu Thần) ==================
+// m: hệ số sát thương · burn/poison: số lượt · burnStack: cộng dồn thiêu · slow: đẩy lùi lượt địch · stun: tỉ lệ mất lượt (choáng/đóng băng/trói)
+// heal: hồi máu chủ theo % công · steal: hút % sát thương · hits: số lần đánh · charge: tích ngay nhịp · fx: hình hiệu ứng (Gemini) · at: chỗ hiện hiệu ứng
+const PET_ATK = {
+  hoa: [{ n: 'Hỏa Nhãn Côn', fx: 'fx-lua', m: 1.0, burn: 2, d: 'Côn lửa giáng xuống, thiêu đốt 2 lượt' },
+    { n: 'Hỏa Vũ', fx: 'pa-long-vu-lua', m: 0.9, burn: 2, burnStack: 1, d: 'Mưa lông lửa, thiêu cộng dồn' },
+    { n: 'Phong Hỏa Luân', fx: 'pa-hoa-luan', m: 1.0, burn: 1, slow: 0.4, dir: 1, d: 'Bánh xe lửa chém, làm chậm địch' },
+    { n: 'Niết Bàn Hỏa', fx: 'sk-dot', m: 0.9, burn: 2, heal: 0.5, d: 'Ấn lửa thiêu địch, hồi máu chủ 50% công' },
+    { n: 'Long Viêm', fx: 'pa-long-viem', at: 'line', m: 1.35, burn: 3, dir: 1, d: 'Rồng phun lửa, thiêu 3 lượt' }],
+  bang: [{ n: 'Băng Côn', fx: 'fx-bang', m: 1.0, stun: 0.22, d: 'Côn băng, 22% đóng băng (mất lượt)' },
+    { n: 'Băng Tiễn Vũ', fx: 'pa-mua-bang', m: 0.95, slow: 0.5, dir: 1, d: 'Mưa mũi băng, làm chậm mạnh' },
+    { n: 'Hàn Luân', fx: 'pa-han-luan', m: 1.0, slow: 0.3, heal: 0.25, dir: 1, d: 'Bánh xe băng chém, chậm địch, hồi máu nhẹ' },
+    { n: 'Hàn Phong', fx: 'fx-bang', sc: 1.15, m: 1.05, slow: 0.3, stun: 0.15, d: 'Gió lạnh: chậm địch, 15% đóng băng' },
+    { n: 'Bạo Phong Tuyết', fx: 'pa-bao-tuyet', m: 1.3, stun: 0.35, d: 'Bão tuyết, 35% đóng băng' }],
+  loi: [{ n: 'Lôi Côn', fx: 'fx-set', m: 1.05, stun: 0.2, d: 'Côn sét, 20% gây choáng' },
+    { n: 'Lôi Vũ', fx: 'pa-loi-vu', m: 0.7, hits: 2, d: 'Lông sấm đánh 2 lần liên tiếp' },
+    { n: 'Lôi Luân', fx: 'pa-loi-luan', m: 0.95, charge: 1, dir: 1, d: 'Bánh xe sét, tích ngay 1 nhịp, ra đòn dày hơn' },
+    { n: 'Lôi Phượng', fx: 'sk-lien', at: 'line', m: 1.2, stun: 0.15, dir: -1, d: 'Sao chổi sấm, sát thương cao, 15% choáng' },
+    { n: 'Cửu Thiên Lôi', fx: 'fx-set', sc: 1.35, m: 1.4, stun: 0.35, d: 'Sét chín tầng trời, 35% choáng' }],
+  moc: [{ n: 'Mộc Côn', fx: 'fx-gio', m: 1.0, steal: 0.3, d: 'Côn gỗ, hút 30% sát thương thành máu' },
+    { n: 'Diệp Phong', fx: 'pa-diep-phong', m: 0.6, hits: 2, heal: 0.15, d: 'Lốc lá chém 2 lần, hồi máu nhẹ' },
+    { n: 'Đằng Phược', fx: 'pa-dang-phuoc', at: 'feet', m: 0.85, stun: 0.6, d: 'Cành cây trói chặt: 60% địch mất lượt' },
+    { n: 'Sinh Mệnh Hoa', fx: 'pa-hoa-sinh-menh', at: 'owner', m: 0.6, heal: 1.0, d: 'Hoa sinh mệnh hồi máu chủ 100% công' },
+    { n: 'Mộc Long Hồi Xuân', fx: 'fx-thanh-quang', at: 'owner', m: 1.1, heal: 0.6, poison: 2, d: 'Hồi máu chủ 60% công, gây độc địch 2 lượt' }],
+  am: [{ n: 'Ám Côn', fx: 'fx-bong-toi', m: 1.0, steal: 0.35, d: 'Côn bóng tối, hút 35% sát thương' },
+    { n: 'Nguyền Rủa', fx: 'pa-nguyen-rua', m: 0.8, poison: 3, d: 'Lời nguyền độc 3 lượt' },
+    { n: 'Ám Luân', fx: 'pa-am-luan', m: 1.0, slow: 0.35, steal: 0.15, dir: 1, d: 'Bánh xe bóng chém, chậm địch, hút máu' },
+    { n: 'U Hồn Phượng', fx: 'sk-hut', at: 'owner', m: 1.0, steal: 0.6, d: 'Hút hồn: 60% sát thương thành máu' },
+    { n: 'Hắc Long Tức', fx: 'pa-am-long', at: 'line', m: 1.4, steal: 0.4, dir: 1, d: 'Rồng bóng phun, hút 40% sát thương' }],
+};
+const PET_ATK_SP = { 'sieu-than': { n: 'Thánh Long Quang', fx: 'fx-thanh-quang', at: 'owner', m: 1.3, heal: 0.8, stun: 0.2, d: 'Hào quang thánh long: hồi máu chủ 80% công, 20% choáng' },
+  'dia-nguc': { n: 'Địa Ngục Hỏa', fx: 'pa-dia-nguc', at: 'feet', m: 1.5, burn: 3, burnStack: 1, d: 'Cột lửa địa ngục, thiêu cộng dồn 3 lượt' } };
+const petAtk = (p) => p ? (p.sp ? PET_ATK_SP[p.sp] : (PET_ATK[p.e] || PET_ATK.hoa)[Math.min(4, p.r)]) : null;
+function petAtkMul(p) { const A = petAtk(p); return A ? A.m : 1; }
+function petAtkHit(p, actor, tgt, dmg, fast) {
+  const A = petAtk(p); if (!A || !B) return; let total = dmg;
+  if (A.hits > 1) { const ex = Math.round(dmg * (A.hits - 1)); tgt.hp -= ex; total += ex; }
+  if (A.burn) { tgt.burnStk = A.burnStack && tgt.burn > 0 ? Math.min(3, (tgt.burnStk || 1) + 1) : (tgt.burnStk || 1); tgt.burnAtk = Math.max(tgt.burnAtk || 0, Math.round(actor.atk * 0.45)); tgt.burn = Math.max(tgt.burn, A.burn); }
+  if (A.poison) tgt.poison = Math.max(tgt.poison || 0, A.poison);
+  if (A.slow) tgt.next += tgt.interval * A.slow;
+  const stunned = A.stun && Math.random() < A.stun; if (stunned) tgt.stun = true;
+  let healed = 0; if (A.heal) healed += Math.round(actor.atk * A.heal); if (A.steal) healed += Math.round(total * A.steal);
+  if (healed) actor.hp = Math.min(actor.maxHp, actor.hp + healed);
+  if (A.charge) actor.petN = (actor.petN || 0) + A.charge;
+  if (fast) return;
+  const col = p.sp ? PET_SUPER[p.sp].c : ELEM[p.e].c;
+  addText(actor, '✦ ' + A.n, col, false); if (healed) setTimeout(() => B && addText(actor, '+' + healed, '#5dff8a'), 220);
+  if (stunned) setTimeout(() => B && addText(tgt, A.fx === 'pa-dang-phuoc' ? 'BỊ TRÓI!' : p.e === 'bang' ? 'ĐÓNG BĂNG!' : 'CHOÁNG!', '#ffe14a', true), 260);
+  (B.paFx = B.paFx || []).push({ id: A.fx, sc: A.sc || 1, at: A.at || 'tgt', dir: A.dir || 0, owner: actor, tgt, q: (petSkill(p) || { q: 0 }).q, t0: 0 });
+}
+const _paImg = (id, i) => { const k = `${id}-f${i}`; if (!SPR[k]) { const im = new Image(); im.src = `${k}.webp`; SPR[k] = im; } const im = SPR[k]; return im.complete && im.naturalWidth ? im : null; };
+for (const e in PET_ATK) for (const A of PET_ATK[e]) for (let i = 0; i < 4; i++) _paImg(A.fx, i);
+for (const k in PET_ATK_SP) for (let i = 0; i < 4; i++) _paImg(PET_ATK_SP[k].fx, i);
+const _dbPA = drawBattle;
+drawBattle = function (now) {
+  _dbPA(now); if (!B || !B.paFx || !B.paFx.length) return;
+  const ctx = bx, fsc = Math.pow(BH / 640, 0.7); ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.translate(0, Math.round((BH - 640) * 0.62));
+  for (const e of B.paFx) { if (!e.t0) e.t0 = now; const k = (now - e.t0) / 700; if (k >= 1) { e.done = true; continue; }
+    let n = 0; while (n < 4 && _paImg(e.id, n)) n++; if (!n) continue; const im = _paImg(e.id, Math.min(n - 1, Math.floor(k * n)));
+    const O = e.owner, T = e.tgt, cy = 470 - 110 * fsc, sz = 150 * fsc * e.sc * (0.92 + e.q * 0.04), fade = k < 0.1 ? k / 0.1 : k > 0.82 ? (1 - k) / 0.18 : 1;
+    let x = T.x, y = cy; if (e.at === 'owner') x = O.x; else if (e.at === 'feet') y = 470 - sz * 0.36; else if (e.at === 'line') x = T.x + (O.x - T.x) * 0.35;
+    x = Math.max(sz * 0.46, Math.min(360 - sz * 0.46, x)); const flip = e.dir ? (O.x > T.x ? e.dir > 0 : e.dir < 0) : false; // hình vẽ hướng phải: lật khi đánh sang trái
+    ctx.save(); ctx.translate(x, y); if (flip) ctx.scale(-1, 1); ctx.globalAlpha = fade; ctx.drawImage(im, -sz / 2, -sz / 2, sz, sz);
+    if (e.q >= 3) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = fade * (0.15 + (e.q - 3) * 0.08); ctx.drawImage(im, -sz / 2, -sz / 2, sz, sz); } ctx.restore(); }
+  B.paFx = B.paFx.filter(e => !e.done); ctx.globalAlpha = 1; ctx.restore();
+};
+// hiện đòn đánh ở mục Cường hóa và bảng Thú Linh
+const _rFgA = renderForge;
+renderForge = function () { _rFgA(); if (forgeSub !== 'pet') return; const p = curPet(), box = $('forgeBox'); if (!p || !box) return; const A = petAtk(p), info = box.querySelector('.upinfo');
+  if (A && info && !info.querySelector('.patk')) info.insertAdjacentHTML('beforeend', `<small class="patk">⚔ Đòn: <b>${A.n}</b> — ${A.d}</small>`); };
+const _pmA = petModal;
+petModal = function () { _pmA(); const c = curPet(), el = document.querySelector('#modal .pet-cur p'); if (!c || !el) return; const A = petAtk(c); if (A) el.insertAdjacentHTML('beforeend', `<br>⚔ Đòn: <b>${A.n}</b> — ${A.d}`); };

@@ -44,7 +44,8 @@ startBattle = function (me, op, onEnd, arena, hpA) {
 
 // ================== THÚ LINH ==================
 const PET_ELEMS = ['hoa', 'bang', 'loi', 'moc', 'am'];
-const PET_SPECIES = ['Linh Miêu', 'Thanh Ưng', 'Mãnh Hổ', 'Phượng Hoàng', 'Thần Long'];
+const PET_FLY_READY = false; // bật true khi đã có ảnh Ngộ Không (bậc 0) và Na Tra (bậc 2)
+const PET_SPECIES = PET_FLY_READY ? ['Ngộ Không', 'Thanh Ưng', 'Na Tra', 'Phượng Hoàng', 'Thần Long'] : ['Linh Miêu', 'Thanh Ưng', 'Mãnh Hổ', 'Phượng Hoàng', 'Thần Long']; // 2026-12-05: Linh Miêu, Mãnh Hổ đổi thành thú linh biết bay (ảnh cũ giữ ở anh-nhan-vat/du-tru-thu-cuoi/ cho thú cưỡi)
 const PET_RAR = ['Thường', 'Hiếm', 'Sử Thi', 'Huyền Thoại', 'Thần Thoại', 'Siêu Thần'];
 const PET_RCOL = [RCOL[0], RCOL[2], RCOL[3], RCOL[4], RCOL[6], RCOL[7]];
 const PET_BONUS = [0.03, 0.06, 0.1, 0.15, 0.22, 0.35], PET_DMG = [0.45, 0.65, 0.9, 1.2, 1.65, 2.4];
@@ -69,7 +70,7 @@ const _petImg = (fid) => { if (!SPR[fid]) { const im = new Image(); im.src = `${
 /* khung thú linh tải khi con đó xuất hiện (petFrame gọi _petImg), không tải sẵn hết */
 // trả về [ảnh hiện tại, ảnh kế, tỉ lệ hòa] để chuyển khung mượt
 // Dáng chuyển động theo loài (khi có khung vẽ): cyc = giây/chu kỳ động tác, kind: flap (đập cánh), step (bước), swim (uốn thân), hover (lơ lửng)
-const PET_GAIT = { 0: { cyc: 0.9, kind: 'step' }, 1: { cyc: 0.95, kind: 'flap' }, 2: { cyc: 1.0, kind: 'step' }, 3: { cyc: 1.15, kind: 'flap' }, 4: { cyc: 1.6, kind: 'swim' }, 'sieu-than': { cyc: 1.6, kind: 'swim' }, 'dia-nguc': { cyc: 1.2, kind: 'hover' } };
+const PET_GAIT = { 0: PET_FLY_READY ? { cyc: 1.3, kind: 'hover' } : { cyc: 0.9, kind: 'step' }, 1: { cyc: 0.95, kind: 'flap' }, 2: PET_FLY_READY ? { cyc: 1.2, kind: 'hover' } : { cyc: 1.0, kind: 'step' }, 3: { cyc: 1.15, kind: 'flap' }, 4: { cyc: 1.6, kind: 'swim' }, 'sieu-than': { cyc: 1.6, kind: 'swim' }, 'dia-nguc': { cyc: 1.2, kind: 'hover' } };
 const petGait = (p) => PET_GAIT[p.sp || p.r] || PET_GAIT[0];
 // trả về [ảnh khung, ảnh kế, pha 0..1 trong chu kỳ] — tốc độ khung đều theo loài, không giật
 function petFrame(id, t, firing, cyc) { const A = PET_ANIM[id]; if (!A) return null; if (firing && A.fire) { const im = _petImg(`${id}-${A.fire}`); return im ? [im, null, 0] : null; }
@@ -98,13 +99,13 @@ function drawPet(x, cx, cy, sz, p, t, face, firing) {
   const sq = PF ? 0 : Math.sin(2 * ph0) * 0.025; x.save(); x.scale(face * (1 + sq), 1 - sq); x.rotate(pitch); // nghiêng theo vận tốc (đầu dẫn hướng)
   if (img && img.complete && img.naturalWidth) {
     const h = sz * 1.7, w = h * img.naturalWidth / img.naturalHeight, GL = [3, 8, 13, 19, 26, 34][r] * DPR;
-    x.shadowColor = r >= 3 ? PET_RCOL[r] : col; x.shadowBlur = GL * (0.8 + 0.2 * Math.sin(t * 3));
+    { const gc = r >= 3 ? PET_RCOL[r] : col, S2 = imgSil(img, gc), pw = S2.p * h * (1 + r * 0.25); x.save(); x.scale(-1, 1); x.globalCompositeOperation = 'lighter'; x.globalAlpha = (0.35 + r * 0.1) * (0.8 + 0.2 * Math.sin(t * 3)); x.drawImage(S2.c, -w / 2 - pw, -h * 0.62 - pw, w + pw * 2, h + pw * 2); x.restore(); } // quầng sáng ôm hình (làm mờ sẵn 1 lần) thay shadowBlur
     x.scale(-1, 1); const kb = PF && PF[1] && PF[3] > 0.72 ? (PF[3] - 0.72) / 0.28 : 0; // hòa khung kế chỉ ở 28% cuối mỗi khung: liền mạch, không thành bóng đôi
     if (kb > 0) { const e2 = kb * kb * (3 - 2 * kb); x.globalAlpha = 1 - e2 * 0.5; x.drawImage(img, -w / 2, -h * 0.62, w, h); x.shadowBlur = 0; x.globalAlpha = e2; x.drawImage(PF[1], -w / 2, -h * 0.62, w, h); x.globalAlpha = 1; }
     else x.drawImage(img, -w / 2, -h * 0.62, w, h); // ảnh AI vẽ quay trái
     if (r >= 1) { // lớp phủ sáng nhấp nháy, càng hiếm càng mạnh
       x.shadowBlur = 0; x.globalCompositeOperation = 'lighter'; x.globalAlpha = (0.04 + r * 0.045) * (0.6 + 0.4 * Math.sin(t * 4)); x.drawImage(img, -w / 2, -h * 0.62, w, h);
-      if (r >= 4) { x.globalAlpha = 0.25 + 0.15 * Math.sin(t * 2); x.shadowColor = PET_RCOL[r]; x.shadowBlur = GL * 1.6; x.drawImage(img, -w / 2, -h * 0.62, w, h); }
+      if (r >= 4) { const S3 = imgSil(img, PET_RCOL[r]), pw3 = S3.p * h * 2.2; x.globalAlpha = 0.35 + 0.2 * Math.sin(t * 2); x.drawImage(S3.c, -w / 2 - pw3, -h * 0.62 - pw3, w + pw3 * 2, h + pw3 * 2); }
       x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.shadowBlur = 0;
     }
   } else if (p.sp) drawSuperPet(x, sz, p, t); else drawPetArt(x, sz, p, t, col);
@@ -166,12 +167,13 @@ doAction = function (actor, tgt, fast) {
   _doAction(actor, tgt, fast);
   if (!B || !actor.pet || actor.hp <= 0 || tgt.hp <= 0) return;
   const p0 = actor.pet, nh = Math.random() * 100 < psk(p0, 'nhanh'); if (nh && !fast) (typeof pskFx === 'function' ? pskFx : () => {})('nhanh', actor, tgt); actor.petN = (actor.petN || 0) + 1 + (nh ? 1 : 0); if (actor.petN < 3) return; actor.petN = 0; // Nhanh Nhẹn: có lúc tích 2 nhịp
-  const p = actor.pet, PC = p.sp ? PET_SUPER[p.sp].c : ELEM[p.e].c, em = elemMult(p.e, tgt.elem), dmg = Math.round(actor.atk * PET_DMG[p.r] * petLvMul(p) * em * rnd(0.9, 1.1) * (1 + psk(p, 'cuong') / 100));
+  const p = actor.pet, PC = p.sp ? PET_SUPER[p.sp].c : ELEM[p.e].c, em = elemMult(p.e, tgt.elem), dmg = Math.round(actor.atk * PET_DMG[p.r] * petLvMul(p) * em * rnd(0.9, 1.1) * (1 + psk(p, 'cuong') / 100) * (typeof petAtkMul === 'function' ? petAtkMul(p) : 1));
   const hit = () => {
     if (!B) return; tgt.hp -= dmg;
-    if (p.e === 'hoa') tgt.burn = Math.max(tgt.burn, 2); if (p.e === 'bang') tgt.next += tgt.interval * 0.35; if (p.e === 'loi' && Math.random() < 0.3) tgt.stun = true;
+    if (typeof petAtkHit === 'function') petAtkHit(p, actor, tgt, dmg, fast); // đòn đánh riêng của từng thú linh (nang-cap.js)
+    else { if (p.e === 'hoa') tgt.burn = Math.max(tgt.burn, 2); if (p.e === 'bang') tgt.next += tgt.interval * 0.35; if (p.e === 'loi' && Math.random() < 0.3) tgt.stun = true;
     if (p.sp === 'sieu-than') actor.hp = Math.min(actor.maxHp, actor.hp + Math.round(actor.atk * 0.6)); if (p.sp === 'dia-nguc') tgt.burn = Math.max(tgt.burn, 3);
-    if (p.e === 'moc') actor.hp = Math.min(actor.maxHp, actor.hp + Math.round(actor.atk * 0.4)); if (p.e === 'am') actor.hp = Math.min(actor.maxHp, actor.hp + Math.round(dmg * 0.3));
+    if (p.e === 'moc') actor.hp = Math.min(actor.maxHp, actor.hp + Math.round(actor.atk * 0.4)); if (p.e === 'am') actor.hp = Math.min(actor.maxHp, actor.hp + Math.round(dmg * 0.3)); }
     const hut = psk(p, 'hut'); if (hut) actor.hp = Math.min(actor.maxHp, actor.hp + Math.round(dmg * hut / 100)); // Hút Hồn
     const stn = Math.random() * 100 < psk(p, 'choang'); if (stn) tgt.stun = true; // Chấn Hồn
     if (!fast) { const F = (typeof pskFx === 'function' ? pskFx : () => {}); F('cuong', actor, tgt); if (hut) F('hut', actor, tgt); if (stn) F('choang', actor, tgt); F('dot', actor, tgt); } // hiệu ứng kỹ năng (nang-cap.js), chỉ hiện khi đúng kỹ năng
