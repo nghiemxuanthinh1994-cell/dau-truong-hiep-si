@@ -44,7 +44,7 @@ startBattle = function (me, op, onEnd, arena, hpA) {
 
 // ================== THÚ LINH ==================
 const PET_ELEMS = ['hoa', 'bang', 'loi', 'moc', 'am'];
-const PET_FLY_READY = false; // bật true khi đã có ảnh Ngộ Không (bậc 0) và Na Tra (bậc 2)
+const PET_FLY_READY = true; // bật true khi đã có ảnh Ngộ Không (bậc 0) và Na Tra (bậc 2)
 const PET_SPECIES = PET_FLY_READY ? ['Ngộ Không', 'Thanh Ưng', 'Na Tra', 'Phượng Hoàng', 'Thần Long'] : ['Linh Miêu', 'Thanh Ưng', 'Mãnh Hổ', 'Phượng Hoàng', 'Thần Long']; // 2026-12-05: Linh Miêu, Mãnh Hổ đổi thành thú linh biết bay (ảnh cũ giữ ở anh-nhan-vat/du-tru-thu-cuoi/ cho thú cưỡi)
 const PET_RAR = ['Thường', 'Hiếm', 'Sử Thi', 'Huyền Thoại', 'Thần Thoại', 'Siêu Thần'];
 const PET_RCOL = [RCOL[0], RCOL[2], RCOL[3], RCOL[4], RCOL[6], RCOL[7]];
@@ -62,11 +62,12 @@ const petLvCost = (p) => (p.lv || 1) * (8 + p.r * 6);
 const petName = (p) => p.sp ? PET_SUPER[p.sp].n : `${ELEM[p.e].n} ${PET_SPECIES[p.r]}`;
 function curPet() { if (!S || !S.pets || (S.lv || 1) < PET_UNLOCK_LV) return null; return S.pets.find(p => p.id === S.pet) || null; }
 // ảnh AI (pet-<hệ>-<bậc>.webp) nếu có, không thì vẽ bằng mã
-for (const k in PET_SUPER) { const id = `pet-${k}`; if (!SPR[id]) { const im = new Image(); im.src = `${id}.webp`; SPR[id] = im; } }
-for (const e of PET_ELEMS) for (let r = 0; r < 5; r++) { const id = `pet-${e}-${r}`; if (!SPR[id]) { const im = new Image(); im.src = `${id}.webp`; SPR[id] = im; } }
+for (const k in PET_SUPER) { const id = `pet-${k}`; if (!SPR[id]) { const im = new Image(); im.src = `${id}.webp?v=125`; SPR[id] = im; } }
+for (const e of PET_ELEMS) for (let r = 0; r < 5; r++) { const id = `pet-${e}-${r}`; if (!SPR[id]) { const im = new Image(); im.src = `${id}.webp?v=125`; SPR[id] = im; } }
 // Thú linh có khung chuyển động vẽ bằng Gemini: f0–f2 bay lượn (lặp qua lại), f3 há miệng khi bắn
-const PET_ANIM = { 'pet-am-0': { loop: 5 }, 'pet-am-1': { loop: 8 }, 'pet-am-2': { loop: 6 }, 'pet-am-3': { loop: 7 }, 'pet-am-4': { loop: 6 }, 'pet-bang-0': { loop: 6 }, 'pet-bang-1': { loop: 7 }, 'pet-bang-2': { loop: 6 }, 'pet-bang-3': { loop: 4 }, 'pet-bang-4': { loop: 6 }, 'pet-dia-nguc': { loop: 6 }, 'pet-hoa-0': { loop: 6 }, 'pet-hoa-1': { loop: 7 }, 'pet-hoa-2': { loop: 6 }, 'pet-hoa-3': { loop: 7 }, 'pet-hoa-4': { loop: 5, fire: 'f3' }, 'pet-loi-0': { loop: 6 }, 'pet-loi-1': { loop: 6 }, 'pet-loi-2': { loop: 6 }, 'pet-loi-3': { loop: 6 }, 'pet-loi-4': { loop: 4 }, 'pet-moc-0': { loop: 6 }, 'pet-moc-1': { loop: 6 }, 'pet-moc-2': { loop: 8 }, 'pet-moc-3': { loop: 6 }, 'pet-moc-4': { loop: 6 }, 'pet-sieu-than': { loop: 4 } }; // L0..L4: vòng bay uốn lượn (Gemini Pro), f3: há miệng khi bắn
-const _petImg = (fid) => { if (!SPR[fid]) { const im = new Image(); im.src = `${fid}.webp`; SPR[fid] = im; } const im = SPR[fid]; return im.complete && im.naturalWidth ? im : null; };
+const PET_ANIM = { 'pet-am-0': { loop: 6 }, 'pet-am-1': { loop: 8 }, 'pet-am-2': { loop: 6 }, 'pet-am-3': { loop: 7 }, 'pet-am-4': { loop: 6 }, 'pet-bang-0': { loop: 6 }, 'pet-bang-1': { loop: 7 }, 'pet-bang-2': { loop: 6 }, 'pet-bang-3': { loop: 4 }, 'pet-bang-4': { loop: 6 }, 'pet-dia-nguc': { loop: 6 }, 'pet-hoa-0': { loop: 6 }, 'pet-hoa-1': { loop: 7 }, 'pet-hoa-2': { loop: 6 }, 'pet-hoa-3': { loop: 7 }, 'pet-hoa-4': { loop: 5, fire: 'f3' }, 'pet-loi-0': { loop: 6 }, 'pet-loi-1': { loop: 6 }, 'pet-loi-2': { loop: 6 }, 'pet-loi-3': { loop: 6 }, 'pet-loi-4': { loop: 4 }, 'pet-moc-0': { loop: 6 }, 'pet-moc-1': { loop: 6 }, 'pet-moc-2': { loop: 6 }, 'pet-moc-3': { loop: 6 }, 'pet-moc-4': { loop: 6 }, 'pet-sieu-than': { loop: 4 } }; // L0..L4: vòng bay uốn lượn (Gemini Pro), f3: há miệng khi bắn
+const PET_IMG_V = '125'; // đổi số này khi vẽ lại ảnh thú linh -> máy người chơi tải ảnh mới, không dùng ảnh cũ trong bộ nhớ đệm
+const _petImg = (fid) => { if (!SPR[fid]) { const im = new Image(); im.src = `${fid}.webp?v=${PET_IMG_V}`; SPR[fid] = im; } const im = SPR[fid]; return im.complete && im.naturalWidth ? im : null; };
 /* khung thú linh tải khi con đó xuất hiện (petFrame gọi _petImg), không tải sẵn hết */
 // trả về [ảnh hiện tại, ảnh kế, tỉ lệ hòa] để chuyển khung mượt
 // Dáng chuyển động theo loài (khi có khung vẽ): cyc = giây/chu kỳ động tác, kind: flap (đập cánh), step (bước), swim (uốn thân), hover (lơ lửng)
